@@ -1,4 +1,4 @@
-export type GameMode = 'title' | 'playing' | 'sanctuary' | 'paused' | 'victory' | 'defeat';
+export type GameMode = 'title' | 'intro' | 'boss_intro' | 'playing' | 'sanctuary' | 'paused' | 'victory' | 'defeat';
 
 export type BiomeId =
   | 'forgotten_kingdom'
@@ -11,7 +11,9 @@ export type WeaponKind = 'longsword' | 'greatsword' | 'axe' | 'spear' | 'staff' 
 
 export type DamageType = 'physical' | 'fire' | 'frost' | 'arcane' | 'lightning';
 
-export type GraphicsTier = 'low' | 'medium' | 'high' | 'ultra';
+export type GraphicsTier = 'low' | 'medium' | 'high' | 'ultra' | 'cinematic';
+
+export type VoiceLanguage = 'en' | 'hi';
 
 export interface PlayerAttributes {
   vitality: number;     // Max HP
@@ -135,9 +137,13 @@ export interface QuestState {
 export interface GameSettings {
   graphicsTier: GraphicsTier;
   masterVolume: number;
+  voiceVolume: number;
   musicVolume: number;
+  ambienceVolume: number;
   sfxVolume: number;
   muted: boolean;
+  voiceLanguage: VoiceLanguage;
+  subtitlesEnabled: boolean;
   mouseSensitivity: number;
   fov: number;
   cameraShake: number;
@@ -163,6 +169,8 @@ export interface SaveState {
   collectedShrines: string[];
   discoveredBiomes: BiomeId[];
   quests: QuestState[];
+  heardDialogues?: string[];
+  introSeen?: boolean;
   deaths: number;
   enemiesSlain: number;
   playTimeSec: number;
@@ -256,4 +264,22 @@ export interface HudSnapshot {
   callouts: FloatingCallout[];
   comboStep: number;
   lowHpRatio: number;
+  questObjective: string;
+  introSceneIndex: number; // 0..3 during 'intro'
+  bossIntroName: string;
+  bossIntroTitle: string;
+  activeDialogue: {
+    id: string;
+    speaker: string;
+    speakerTitle?: string;
+    text: string;
+    nativeAudio: boolean;
+    choices?: {
+      id: string;
+      labelEn: string;
+      labelHi: string;
+      nextLineId?: string;
+      action?: 'open_blacksmith' | 'open_realms' | 'dismiss';
+    }[];
+  } | null;
 }

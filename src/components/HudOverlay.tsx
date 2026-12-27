@@ -1,15 +1,28 @@
 import { AudioIcon, BonfireIcon, FlaskIcon, GearIcon, PauseIcon, ShardIcon, ShieldIcon, SpellIcon, WeaponIcon } from './Icons';
-import type { HudSnapshot } from '../game/types';
+import type { DialogueChoice } from '../game/dialogueEngine';
+import type { HudSnapshot, VoiceLanguage } from '../game/types';
 
 interface HudOverlayProps {
   hud: HudSnapshot;
   muted: boolean;
+  subtitlesEnabled: boolean;
+  voiceLanguage: VoiceLanguage;
   onToggleMute: () => void;
   onPause: () => void;
   onOpenSanctuary: () => void;
+  onDialogueChoice: (choice: DialogueChoice) => void;
 }
 
-export function HudOverlay({ hud, muted, onToggleMute, onPause, onOpenSanctuary }: HudOverlayProps) {
+export function HudOverlay({
+  hud,
+  muted,
+  subtitlesEnabled,
+  voiceLanguage,
+  onToggleMute,
+  onPause,
+  onOpenSanctuary,
+  onDialogueChoice,
+}: HudOverlayProps) {
   const hpPct = Math.max(0, Math.min(100, (hud.hp / Math.max(1, hud.maxHp)) * 100));
   const hpGhostPct = Math.max(0, Math.min(100, (hud.hpGhost / Math.max(1, hud.maxHp)) * 100));
   const stamPct = Math.max(0, Math.min(100, (hud.stamina / Math.max(1, hud.maxStamina)) * 100));
@@ -37,6 +50,8 @@ export function HudOverlay({ hud, muted, onToggleMute, onPause, onOpenSanctuary 
 
   const mapScale = 1.45;
   const mapHalf = 46;
+  const dialogue = hud.activeDialogue;
+  const showDialogueBox = Boolean(dialogue && (subtitlesEnabled || dialogue.choices?.length));
 
   return (
     <div className="fixed inset-0 z-10 pointer-events-none overflow-hidden">
@@ -49,9 +64,9 @@ export function HudOverlay({ hud, muted, onToggleMute, onPause, onOpenSanctuary 
       />
       {/* Subtle bottom edge contrast scrim for weapon/shard legibility across bright stone/snow */}
       <div
-        className="fixed inset-x-0 bottom-0 h-28 pointer-events-none"
+        className="fixed inset-x-0 bottom-0 h-32 pointer-events-none"
         style={{
-          background: 'linear-gradient(180deg, transparent 0%, rgba(7,8,12,0.72) 100%)',
+          background: 'linear-gradient(180deg, transparent 0%, rgba(7,8,12,0.78) 100%)',
         }}
       />
       {/* Subtle critical low-HP peripheral vignette */}
@@ -93,7 +108,7 @@ export function HudOverlay({ hud, muted, onToggleMute, onPause, onOpenSanctuary 
         </div>
       ))}
 
-      {/* Top-Left: Vitality, Stamina & Mana Cluster */}
+      {/* Top-Left: Vitality, Stamina, Mana & Active Quest Objective */}
       <div className="absolute top-5 left-5 flex flex-col gap-1.5 w-[270px] sm:w-[300px]">
         <div className="flex items-baseline justify-between text-xs text-[#d6cbb3] text-shadow-crisp px-0.5">
           <span className="font-display tracking-[0.16em] uppercase text-[11px]">{hud.biomeName}</span>
@@ -149,6 +164,12 @@ export function HudOverlay({ hud, muted, onToggleMute, onPause, onOpenSanctuary 
             </span>
           )}
         </div>
+
+        {hud.questObjective && (
+          <div className="mt-1 pl-2 border-l border-[#d4af68]/60 text-[11px] font-body text-[#e2d3b4]/90 text-shadow-crisp leading-snug">
+            {hud.questObjective}
+          </div>
+        )}
       </div>
 
       {/* Top-Center: Minimal Compass Strip */}
@@ -295,6 +316,54 @@ export function HudOverlay({ hud, muted, onToggleMute, onPause, onOpenSanctuary 
         </div>
       </div>
 
+      {/* Synchronized Dialogue Subtitle & Optional NPC Choices */}
+      {showDialogueBox && dialogue && (
+        <div
+          className={`fixed left-1/2 -translate-x-1/2 w-[min(640px,84vw)] flex flex-col items-center gap-2 px-5 py-3.5 text-center ${
+            dialogue.choices?.length ? 'pointer-events-auto' : 'pointer-events-none'
+          }`}
+          style={{
+            bottom: hud.bossActive ? '128px' : '92px',
+            background: 'rgba(8, 10, 14, 0.88)',
+            boxShadow: 'inset 0 0 0 1px rgba(212, 175, 104, 0.36)',
+          }}
+        >
+          <div className="flex items-center gap-2 text-[11px] font-display tracking-[0.18em] uppercase text-[#e6c278]">
+            <span>{dialogue.speaker}</span>
+            {dialogue.speakerTitle && (
+              <span className="text-[#9a907d] font-body italic tracking-normal lowercase">
+                — {dialogue.speakerTitle}
+              </span>
+            )}
+            {!dialogue.nativeAudio && voiceLanguage === 'hi' && (
+              <span className="text-[10px] font-body tracking-normal text-[#9e9480]">(EN audio · HI text)</span>
+            )}
+          </div>
+          {subtitlesEnabled && (
+            <p className="font-body text-xs sm:text-sm leading-relaxed text-[#f2ead8]">
+              “{dialogue.text}”
+            </p>
+          )}
+          {dialogue.choices && dialogue.choices.length > 0 && (
+            <div className="flex flex-wrap items-center justify-center gap-2 mt-1">
+              {dialogue.choices.map((ch) => (
+                <button
+                  key={ch.id}
+                  type="button"
+                  onClick={(e) => {
+                    e.currentTarget.blur();
+                    onDialogueChoice(ch);
+                  }}
+                  className="btn-stone px-3 py-1.5 text-[11px] font-body tracking-wide text-[#f4ead4] cursor-pointer"
+                >
+                  {voiceLanguage === 'hi' ? ch.labelHi : ch.labelEn}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Center-Bottom: Boss Health Bar */}
       {hud.bossActive && (
         <div className="absolute bottom-20 left-1/2 -translate-x-1/2 w-[min(680px,78vw)] flex flex-col gap-1">
@@ -329,7 +398,7 @@ export function HudOverlay({ hud, muted, onToggleMute, onPause, onOpenSanctuary 
       )}
 
       {/* Interaction Prompt */}
-      {hud.promptText && (
+      {hud.promptText && !dialogue?.choices?.length && (
         <div
           className="absolute bottom-[28%] left-1/2 -translate-x-1/2 flex items-center gap-2 px-4 py-1.5 text-xs font-display tracking-[0.14em] text-[#f5ecd6]"
           style={{

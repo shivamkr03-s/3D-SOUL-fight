@@ -1,22 +1,87 @@
 import type { BiomeId } from './types';
 
+export type MusicMood = 'menu' | 'intro' | 'explore' | 'combat' | 'boss_p1' | 'boss_p2' | 'victory' | 'ending';
+
+interface BiomeHarmony {
+  root: number;
+  chord: number[]; // frequency ratios relative to root
+  melody: number[];
+  tempoMs: number;
+  ambienceType: 'wind' | 'forge' | 'forest' | 'blizzard' | 'ocean';
+}
+
+const BIOME_HARMONY: Record<BiomeId, BiomeHarmony> = {
+  forgotten_kingdom: {
+    root: 55.0, // A1 dark aeolian
+    chord: [1, 1.189, 1.498, 2.0, 2.378], // Am with octave
+    melody: [220, 261.63, 246.94, 196.0, 220, 174.61, 164.81, 196.0],
+    tempoMs: 1180,
+    ambienceType: 'wind',
+  },
+  infernal_forge: {
+    root: 48.99, // G1 phrygian industrial
+    chord: [1, 1.059, 1.498, 2.0],
+    melody: [146.83, 155.56, 130.81, 146.83, 196.0, 155.56, 130.81, 110.0],
+    tempoMs: 780,
+    ambienceType: 'forge',
+  },
+  whispering_forest: {
+    root: 65.41, // C2 haunting dorian
+    chord: [1, 1.189, 1.498, 1.782],
+    melody: [261.63, 311.13, 349.23, 293.66, 261.63, 233.08, 261.63, 392.0],
+    tempoMs: 1320,
+    ambienceType: 'forest',
+  },
+  frozen_kingdom: {
+    root: 73.42, // D2 ethereal minor
+    chord: [1, 1.189, 1.498, 2.245],
+    melody: [293.66, 349.23, 440.0, 392.0, 329.63, 293.66, 261.63, 220.0],
+    tempoMs: 1450,
+    ambienceType: 'blizzard',
+  },
+  abyssal_coast: {
+    root: 43.65, // F1 deep tempest
+    chord: [1, 1.189, 1.498, 1.888],
+    melody: [174.61, 207.65, 261.63, 233.08, 196.0, 174.61, 155.56, 130.81],
+    tempoMs: 980,
+    ambienceType: 'ocean',
+  },
+};
+
 export class AshenAudioEngine {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
+  private voiceGain: GainNode | null = null;
   private musicGain: GainNode | null = null;
+  private musicDuckGain: GainNode | null = null;
+  private ambienceGain: GainNode | null = null;
   private sfxGain: GainNode | null = null;
-  private ambientOscA: OscillatorNode | null = null;
-  private ambientOscB: OscillatorNode | null = null;
-  private ambientGain: GainNode | null = null;
-  private bossTimer: number | null = null;
-  private noiseBuffer: AudioBuffer | null = null;
 
-  private masterVol = 0.72;
-  private musicVol = 0.45;
+  private droneOscs: OscillatorNode[] = [];
+  private droneGain: GainNode | null = null;
+  private droneFilter: BiquadFilterNode | null = null;
+
+  private ambienceNode: AudioBufferSourceNode | null = null;
+  private ambienceFilter: BiquadFilterNode | null = null;
+  private ambienceVolNode: GainNode | null = null;
+
+  private noiseBuffer: AudioBuffer | null = null;
+  private musicScheduler: number | null = null;
+  private stepIdx = 0;
+
+  // Real MP3 voice playback element (routed safely via Web Audio or native volume)
+  private voiceEl: HTMLAudioElement | null = null;
+  private isSpeaking = false;
+
+  private masterVol = 0.78;
+  private voiceVol = 0.95;
+  private musicVol = 0.48;
+  private ambienceVol = 0.52;
   private sfxVol = 0.85;
   private muted = false;
+
   private currentBiome: BiomeId = 'forgotten_kingdom';
-  private bossActive = false;
+  private mood: MusicMood = 'menu';
 
   public unlock(): void {
     if (this.ctx) {
@@ -32,126 +97,365 @@ export class AshenAudioEngine {
     this.ctx = ctx;
 
     this.masterGain = ctx.createGain();
+    this.voiceGain = ctx.createGain();
     this.musicGain = ctx.createGain();
+    this.musicDuckGain = ctx.createGain();
+    this.ambienceGain = ctx.createGain();
     this.sfxGain = ctx.createGain();
 
-    this.musicGain.connect(this.masterGain);
+    this.musicDuckGain.gain.value = 1.0;
+
+    this.voiceGain.connect(this.masterGain);
+    this.musicGain.connect(this.musicDuckGain);
+    this.musicDuckGain.connect(this.masterGain);
+    this.ambienceGain.connect(this.masterGain);
     this.sfxGain.connect(this.masterGain);
     this.masterGain.connect(ctx.destination);
 
-    // Reusable noise buffer for swings, impacts, wind, rain, embers
-    const bufLen = ctx.sampleRate * 1.5;
+    // Reusable 2.5s white/pink-ish noise buffer for spatial wind, surf, swings, impacts
+    const bufLen = Math.floor(ctx.sampleRate * 2.5);
     const buffer = ctx.createBuffer(1, bufLen, ctx.sampleRate);
     const data = buffer.getChannelData(0);
+    let b0 = 0, b1 = 0, b2 = 0;
     for (let i = 0; i < bufLen; i++) {
-      data[i] = Math.random() * 2 - 1;
+      const white = Math.random() * 2 - 1;
+      b0 = 0.997 * b0 + white * 0.029;
+      b1 = 0.985 * b1 + white * 0.032;
+      b2 = 0.950 * b2 + white * 0.048;
+      data[i] = Math.max(-1, Math.min(1, (b0 + b1 + b2 + white * 0.18) * 1.4));
     }
     this.noiseBuffer = buffer;
 
     this.applyVolumes();
-    this.startAmbientBed();
+    this.startOrchestralBed();
+    this.startAmbienceLoop();
+    this.restartScheduler();
   }
 
-  public setVolumes(master: number, music: number, sfx: number, muted: boolean): void {
+  public setVolumes(
+    master: number,
+    music: number,
+    sfx: number,
+    muted: boolean,
+    voice = this.voiceVol,
+    ambience = this.ambienceVol
+  ): void {
     this.masterVol = master;
+    this.voiceVol = voice;
     this.musicVol = music;
+    this.ambienceVol = ambience;
     this.sfxVol = sfx;
     this.muted = muted;
     this.applyVolumes();
+    if (this.voiceEl) {
+      this.voiceEl.volume = muted ? 0 : Math.max(0, Math.min(1, master * voice));
+    }
   }
 
   private applyVolumes(): void {
-    if (!this.ctx || !this.masterGain || !this.musicGain || !this.sfxGain) return;
+    if (!this.ctx || !this.masterGain || !this.voiceGain || !this.musicGain || !this.ambienceGain || !this.sfxGain) return;
     const t = this.ctx.currentTime;
     this.masterGain.gain.setTargetAtTime(this.muted ? 0 : this.masterVol, t, 0.04);
-    this.musicGain.gain.setTargetAtTime(this.musicVol, t, 0.06);
+    this.voiceGain.gain.setTargetAtTime(this.voiceVol, t, 0.04);
+    this.musicGain.gain.setTargetAtTime(this.musicVol, t, 0.08);
+    this.ambienceGain.gain.setTargetAtTime(this.ambienceVol, t, 0.12);
     this.sfxGain.gain.setTargetAtTime(this.sfxVol, t, 0.03);
   }
 
+  private setDucking(speaking: boolean): void {
+    this.isSpeaking = speaking;
+    if (!this.ctx || !this.musicDuckGain) return;
+    const t = this.ctx.currentTime;
+    this.musicDuckGain.gain.setTargetAtTime(speaking ? 0.36 : 1.0, t, 0.18);
+    if (this.ambienceVolNode) {
+      const targetAmb = speaking ? 0.08 : 0.16;
+      this.ambienceVolNode.gain.setTargetAtTime(targetAmb, t, 0.22);
+    }
+  }
+
+  /** Plays a real mastered MP3 voice line with automatic music/ambience ducking. */
+  public playVoiceLine(url: string, onEnd?: () => void): void {
+    this.stopVoice();
+    if (!url || this.muted) {
+      return;
+    }
+    const audio = new Audio(url);
+    audio.preload = 'auto';
+    audio.volume = Math.max(0, Math.min(1, this.masterVol * this.voiceVol));
+    this.voiceEl = audio;
+    this.setDucking(true);
+
+    audio.addEventListener('ended', () => {
+      if (this.voiceEl === audio) {
+        this.voiceEl = null;
+        this.setDucking(false);
+        onEnd?.();
+      }
+    });
+    audio.addEventListener('error', () => {
+      if (this.voiceEl === audio) {
+        this.voiceEl = null;
+        this.setDucking(false);
+      }
+    });
+    void audio.play().catch(() => {
+      // Autoplay blocked until user gesture; subtitle continues cleanly
+      if (this.voiceEl === audio) {
+        this.setDucking(false);
+      }
+    });
+  }
+
+  public stopVoice(): void {
+    if (this.voiceEl) {
+      try {
+        this.voiceEl.pause();
+        this.voiceEl.src = '';
+      } catch {
+        // ignore
+      }
+      this.voiceEl = null;
+    }
+    if (this.isSpeaking) {
+      this.setDucking(false);
+    }
+  }
+
   public setBiome(biomeId: BiomeId): void {
+    if (this.currentBiome === biomeId) return;
     this.currentBiome = biomeId;
-    this.updateAmbientFreq();
+    this.updateDroneHarmony();
+    this.updateAmbienceTuning();
+    this.restartScheduler();
   }
 
-  public setBossMode(active: boolean): void {
-    if (this.bossActive === active) return;
-    this.bossActive = active;
-    if (this.bossTimer !== null) {
-      window.clearInterval(this.bossTimer);
-      this.bossTimer = null;
-    }
-    this.updateAmbientFreq();
-    if (active && this.ctx) {
-      this.playBossPulse();
-      this.bossTimer = window.setInterval(() => {
-        if (this.bossActive && !this.muted && this.ctx?.state === 'running') {
-          this.playBossPulse();
-        }
-      }, 1550);
+  public setMood(mood: MusicMood): void {
+    if (this.mood === mood) return;
+    this.mood = mood;
+    this.updateDroneHarmony();
+    this.restartScheduler();
+  }
+
+  public setBossMode(active: boolean, phase: 1 | 2 = 1): void {
+    if (active) {
+      this.setMood(phase === 2 ? 'boss_p2' : 'boss_p1');
+    } else if (this.mood === 'boss_p1' || this.mood === 'boss_p2') {
+      this.setMood('explore');
     }
   }
 
-  private startAmbientBed(): void {
+  private startOrchestralBed(): void {
     if (!this.ctx || !this.musicGain) return;
-    const g = this.ctx.createGain();
-    g.gain.value = 0.08;
     const filter = this.ctx.createBiquadFilter();
     filter.type = 'lowpass';
-    filter.frequency.value = 260;
+    filter.frequency.value = 420;
+    filter.Q.value = 0.8;
 
-    const oscA = this.ctx.createOscillator();
-    const oscB = this.ctx.createOscillator();
-    oscA.type = 'sawtooth';
-    oscB.type = 'triangle';
-    oscA.frequency.value = 55;
-    oscB.frequency.value = 82.4;
+    const g = this.ctx.createGain();
+    g.gain.value = 0.14;
 
-    oscA.connect(filter);
-    oscB.connect(filter);
     filter.connect(g);
     g.connect(this.musicGain);
 
-    oscA.start();
-    oscB.start();
+    this.droneFilter = filter;
+    this.droneGain = g;
 
-    this.ambientOscA = oscA;
-    this.ambientOscB = oscB;
-    this.ambientGain = g;
-    this.updateAmbientFreq();
+    // 4 layered detuned string/cello/choir oscillators
+    const specs: { type: OscillatorType; detune: number }[] = [
+      { type: 'sawtooth', detune: -6 },
+      { type: 'sawtooth', detune: 5 },
+      { type: 'triangle', detune: 0 },
+      { type: 'sine', detune: 12 },
+    ];
+    this.droneOscs = specs.map((sp) => {
+      const osc = this.ctx!.createOscillator();
+      osc.type = sp.type;
+      osc.detune.value = sp.detune;
+      osc.frequency.value = 55;
+      osc.connect(filter);
+      osc.start();
+      return osc;
+    });
+    this.updateDroneHarmony();
   }
 
-  private updateAmbientFreq(): void {
-    if (!this.ctx || !this.ambientOscA || !this.ambientOscB || !this.ambientGain) return;
+  private updateDroneHarmony(): void {
+    if (!this.ctx || !this.droneGain || !this.droneFilter || this.droneOscs.length < 4) return;
     const t = this.ctx.currentTime;
-    const map: Record<BiomeId, [number, number, number]> = {
-      forgotten_kingdom: [55, 82.4, 0.08],
-      infernal_forge: [48.99, 73.42, 0.11],
-      whispering_forest: [65.41, 98.0, 0.07],
-      frozen_kingdom: [73.42, 110.0, 0.06],
-      abyssal_coast: [43.65, 65.41, 0.09],
-    };
-    const [f1, f2, vol] = map[this.currentBiome];
-    this.ambientOscA.frequency.setTargetAtTime(f1, t, 0.8);
-    this.ambientOscB.frequency.setTargetAtTime(this.bossActive ? f2 * 0.94 : f2, t, 0.8);
-    this.ambientGain.gain.setTargetAtTime(this.bossActive ? vol * 1.45 : vol, t, 0.5);
+    const h = BIOME_HARMONY[this.currentBiome];
+    const mult =
+      this.mood === 'boss_p2' ? 1.06 :
+      this.mood === 'victory' || this.mood === 'ending' ? 1.122 : 1.0;
+
+    this.droneOscs[0].frequency.setTargetAtTime(h.root * mult, t, 0.9);
+    this.droneOscs[1].frequency.setTargetAtTime(h.root * h.chord[1] * mult, t, 0.9);
+    this.droneOscs[2].frequency.setTargetAtTime(h.root * h.chord[2] * mult, t, 0.9);
+    this.droneOscs[3].frequency.setTargetAtTime(h.root * 2.0 * mult, t, 0.9);
+
+    const cutoff =
+      this.mood === 'boss_p2' ? 860 :
+      this.mood === 'boss_p1' ? 680 :
+      this.mood === 'combat' ? 540 :
+      this.mood === 'intro' ? 490 :
+      this.mood === 'victory' || this.mood === 'ending' ? 720 : 340;
+
+    const vol =
+      this.mood === 'boss_p2' ? 0.22 :
+      this.mood === 'boss_p1' ? 0.18 :
+      this.mood === 'combat' ? 0.15 :
+      this.mood === 'intro' ? 0.16 : 0.11;
+
+    this.droneFilter.frequency.setTargetAtTime(cutoff, t, 0.7);
+    this.droneGain.gain.setTargetAtTime(vol, t, 0.6);
   }
 
-  private playBossPulse(): void {
+  private startAmbienceLoop(): void {
+    if (!this.ctx || !this.ambienceGain || !this.noiseBuffer) return;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    src.loop = true;
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.value = 320;
+    filter.Q.value = 0.7;
+
+    const g = this.ctx.createGain();
+    g.gain.value = 0.16;
+
+    src.connect(filter);
+    filter.connect(g);
+    g.connect(this.ambienceGain);
+    src.start();
+
+    this.ambienceNode = src;
+    this.ambienceFilter = filter;
+    this.ambienceVolNode = g;
+    this.updateAmbienceTuning();
+  }
+
+  private updateAmbienceTuning(): void {
+    if (!this.ctx || !this.ambienceFilter) return;
+    const t = this.ctx.currentTime;
+    const h = BIOME_HARMONY[this.currentBiome];
+    const freqMap = {
+      wind: 280,
+      forge: 145,
+      forest: 620,
+      blizzard: 940,
+      ocean: 210,
+    };
+    const qMap = {
+      wind: 0.9,
+      forge: 0.45,
+      forest: 0.65,
+      blizzard: 1.4,
+      ocean: 0.5,
+    };
+    this.ambienceFilter.frequency.setTargetAtTime(freqMap[h.ambienceType], t, 0.8);
+    this.ambienceFilter.Q.setTargetAtTime(qMap[h.ambienceType], t, 0.8);
+  }
+
+  private restartScheduler(): void {
+    if (this.musicScheduler !== null) {
+      window.clearInterval(this.musicScheduler);
+      this.musicScheduler = null;
+    }
+    if (!this.ctx) return;
+    const h = BIOME_HARMONY[this.currentBiome];
+    const interval =
+      this.mood === 'boss_p2' ? Math.max(360, h.tempoMs * 0.42) :
+      this.mood === 'boss_p1' ? Math.max(440, h.tempoMs * 0.55) :
+      this.mood === 'combat' ? Math.max(520, h.tempoMs * 0.65) : h.tempoMs;
+
+    this.musicScheduler = window.setInterval(() => {
+      if (!this.ctx || this.muted || this.ctx.state !== 'running') return;
+      this.playMusicBeat();
+    }, interval);
+  }
+
+  private playMusicBeat(): void {
     if (!this.ctx || !this.musicGain) return;
     const t = this.ctx.currentTime;
-    // Deep timpani double-hit
-    const osc = this.ctx.createOscillator();
-    const gain = this.ctx.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(92, t);
-    osc.frequency.exponentialRampToValueAtTime(34, t + 0.34);
-    gain.gain.setValueAtTime(0.001, t);
-    gain.gain.linearRampToValueAtTime(0.32, t + 0.015);
-    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.42);
-    osc.connect(gain);
-    gain.connect(this.musicGain);
-    osc.start(t);
-    osc.stop(t + 0.45);
+    const h = BIOME_HARMONY[this.currentBiome];
+    const beat = this.stepIdx++;
+
+    // Subtle medieval harp / piano / dark-string arpeggio melody
+    const shouldPlayMelody =
+      this.mood === 'menu' ||
+      this.mood === 'intro' ||
+      this.mood === 'ending' ||
+      this.mood === 'victory' ||
+      beat % 2 === 0;
+
+    if (shouldPlayMelody) {
+      const note = h.melody[beat % h.melody.length];
+      const osc = this.ctx.createOscillator();
+      const filter = this.ctx.createBiquadFilter();
+      const g = this.ctx.createGain();
+      osc.type = this.mood === 'boss_p1' || this.mood === 'boss_p2' ? 'sawtooth' : 'triangle';
+      const pitchShift = this.mood === 'victory' || this.mood === 'ending' ? 1.122 : 1.0;
+      osc.frequency.setValueAtTime(note * pitchShift, t);
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(
+        this.mood === 'boss_p2' ? 1900 : this.mood === 'intro' || this.mood === 'ending' ? 1350 : 950,
+        t
+      );
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.linearRampToValueAtTime(this.mood === 'explore' ? 0.045 : 0.075, t + 0.04);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 1.35);
+      osc.connect(filter);
+      filter.connect(g);
+      g.connect(this.musicGain);
+      osc.start(t);
+      osc.stop(t + 1.4);
+    }
+
+    // Orchestral brass swell on bar downbeats in boss/intro/victory
+    if (beat % 4 === 0 && (this.mood === 'boss_p1' || this.mood === 'boss_p2' || this.mood === 'intro' || this.mood === 'victory')) {
+      const brass = this.ctx.createOscillator();
+      const bf = this.ctx.createBiquadFilter();
+      const bg = this.ctx.createGain();
+      brass.type = 'sawtooth';
+      brass.frequency.setValueAtTime(h.root * (this.mood === 'victory' ? 2.245 : 2.0), t);
+      bf.type = 'lowpass';
+      bf.frequency.setValueAtTime(180, t);
+      bf.frequency.exponentialRampToValueAtTime(this.mood === 'boss_p2' ? 1200 : 720, t + 0.55);
+      bg.gain.setValueAtTime(0.001, t);
+      bg.gain.linearRampToValueAtTime(this.mood === 'boss_p2' ? 0.14 : 0.09, t + 0.35);
+      bg.gain.exponentialRampToValueAtTime(0.001, t + 1.9);
+      brass.connect(bf);
+      bf.connect(bg);
+      bg.connect(this.musicGain);
+      brass.start(t);
+      brass.stop(t + 2.0);
+    }
+
+    // Adaptive war drums & timpani in combat and boss battles
+    if (this.mood === 'combat' || this.mood === 'boss_p1' || this.mood === 'boss_p2') {
+      const heavyHit = beat % 2 === 0 || this.mood === 'boss_p2';
+      if (heavyHit) {
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(this.mood === 'boss_p2' ? 105 : 88, t);
+        osc.frequency.exponentialRampToValueAtTime(32, t + 0.28);
+        g.gain.setValueAtTime(0.001, t);
+        g.gain.linearRampToValueAtTime(this.mood === 'boss_p2' ? 0.3 : 0.2, t + 0.014);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.36);
+        osc.connect(g);
+        g.connect(this.musicGain);
+        osc.start(t);
+        osc.stop(t + 0.38);
+      }
+    }
+
+    // Gentle ocean wave swell modulation on Abyssal Coast
+    if (this.currentBiome === 'abyssal_coast' && beat % 6 === 0 && this.ambienceFilter) {
+      this.ambienceFilter.frequency.setValueAtTime(160, t);
+      this.ambienceFilter.frequency.exponentialRampToValueAtTime(480, t + 1.1);
+      this.ambienceFilter.frequency.exponentialRampToValueAtTime(180, t + 2.8);
+    }
   }
 
   private pitchJitter(): number {
@@ -195,7 +499,6 @@ export class AshenAudioEngine {
     sub.start(t);
     sub.stop(t + 0.22);
 
-    // Metallic bite noise burst
     const noise = this.ctx.createBufferSource();
     noise.buffer = this.noiseBuffer;
     const filter = this.ctx.createBiquadFilter();
@@ -214,8 +517,7 @@ export class AshenAudioEngine {
   public playParry(): void {
     if (!this.ctx || !this.sfxGain || this.muted) return;
     const t = this.ctx.currentTime;
-    const freqs = [980, 1480, 2240];
-    freqs.forEach((f, idx) => {
+    [980, 1480, 2240].forEach((f, idx) => {
       if (!this.ctx || !this.sfxGain) return;
       const osc = this.ctx.createOscillator();
       const gain = this.ctx.createGain();
@@ -289,22 +591,28 @@ export class AshenAudioEngine {
     osc.stop(t + 0.52);
   }
 
+  /** Terrain-aware footstep SFX with subtle randomized variations */
   public playFootstep(): void {
     if (!this.ctx || !this.sfxGain || !this.noiseBuffer || this.muted) return;
     const t = this.ctx.currentTime;
     const src = this.ctx.createBufferSource();
     src.buffer = this.noiseBuffer;
     const filter = this.ctx.createBiquadFilter();
-    filter.type = 'lowpass';
-    filter.frequency.value = (this.currentBiome === 'frozen_kingdom' ? 1200 : 380) * this.pitchJitter();
+    filter.type = this.currentBiome === 'frozen_kingdom' ? 'bandpass' : 'lowpass';
+    const baseFreq =
+      this.currentBiome === 'frozen_kingdom' ? 1450 :
+      this.currentBiome === 'abyssal_coast' ? 780 :
+      this.currentBiome === 'infernal_forge' ? 620 :
+      this.currentBiome === 'whispering_forest' ? 280 : 390;
+    filter.frequency.value = baseFreq * this.pitchJitter();
     const g = this.ctx.createGain();
-    g.gain.setValueAtTime(0.045, t);
-    g.gain.exponentialRampToValueAtTime(0.001, t + 0.065);
+    g.gain.setValueAtTime(this.currentBiome === 'abyssal_coast' ? 0.06 : 0.048, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.075);
     src.connect(filter);
     filter.connect(g);
     g.connect(this.sfxGain);
     src.start(t);
-    src.stop(t + 0.07);
+    src.stop(t + 0.08);
   }
 
   public playBossSlam(): void {
@@ -343,6 +651,26 @@ export class AshenAudioEngine {
     osc.stop(t + 0.32);
   }
 
+  public playThunder(): void {
+    if (!this.ctx || !this.ambienceGain || !this.noiseBuffer || this.muted) return;
+    const t = this.ctx.currentTime;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(280, t);
+    filter.frequency.exponentialRampToValueAtTime(55, t + 2.4);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.001, t);
+    g.gain.linearRampToValueAtTime(0.45, t + 0.08);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 2.6);
+    src.connect(filter);
+    filter.connect(g);
+    g.connect(this.ambienceGain);
+    src.start(t);
+    src.stop(t + 2.7);
+  }
+
   public playBellToll(victory = false): void {
     if (!this.ctx || !this.musicGain || this.muted) return;
     const t = this.ctx.currentTime;
@@ -359,22 +687,39 @@ export class AshenAudioEngine {
       osc.frequency.setValueAtTime(f, start);
       g.gain.setValueAtTime(0.001, start);
       g.gain.linearRampToValueAtTime(victory ? 0.16 : 0.14, start + 0.04);
-      g.gain.exponentialRampToValueAtTime(0.001, start + 1.8);
+      g.gain.exponentialRampToValueAtTime(0.001, start + 2.2);
       osc.connect(filter);
       filter.connect(g);
       g.connect(this.musicGain);
       osc.start(start);
-      osc.stop(start + 1.85);
+      osc.stop(start + 2.3);
     });
   }
 
+  public playUiTick(): void {
+    if (!this.ctx || !this.sfxGain || this.muted) return;
+    const t = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(520, t);
+    osc.frequency.exponentialRampToValueAtTime(340, t + 0.05);
+    g.gain.setValueAtTime(0.06, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.06);
+    osc.connect(g);
+    g.connect(this.sfxGain);
+    osc.start(t);
+    osc.stop(t + 0.07);
+  }
+
   public dispose(): void {
-    if (this.bossTimer !== null) {
-      window.clearInterval(this.bossTimer);
-      this.bossTimer = null;
+    this.stopVoice();
+    if (this.musicScheduler !== null) {
+      window.clearInterval(this.musicScheduler);
+      this.musicScheduler = null;
     }
-    this.ambientOscA?.stop();
-    this.ambientOscB?.stop();
+    this.droneOscs.forEach((o) => { try { o.stop(); } catch { /* ignore */ } });
+    try { this.ambienceNode?.stop(); } catch { /* ignore */ }
     void this.ctx?.close();
     this.ctx = null;
   }

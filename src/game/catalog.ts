@@ -590,10 +590,14 @@ export const INITIAL_QUESTS: QuestState[] = [
 
 export const DEFAULT_SETTINGS = {
   graphicsTier: 'high' as const,
-  masterVolume: 0.72,
-  musicVolume: 0.45,
+  masterVolume: 0.78,
+  voiceVolume: 0.95,
+  musicVolume: 0.48,
+  ambienceVolume: 0.52,
   sfxVolume: 0.85,
   muted: false,
+  voiceLanguage: 'en' as const,
+  subtitlesEnabled: true,
   mouseSensitivity: 1.0,
   fov: 58,
   cameraShake: 0.85,

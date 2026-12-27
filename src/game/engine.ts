@@ -3,6 +3,13 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { AshenAudioEngine } from './audio';
 import { ARMORS, BIOMES, BOSSES, SPELLS, WEAPONS } from './catalog';
 import {
+  BOSS_INTRO_LINE_BY_ID,
+  DialogueEngine,
+  type ActiveDialogue,
+  type DialogueChoice,
+  type DialogueHistoryItem,
+} from './dialogueEngine';
+import {
   buildBossModel,
   buildEnemyModel,
   buildPlayerKnight,
@@ -147,11 +154,20 @@ export class AshenGameEngine {
   private camera: THREE.PerspectiveCamera;
   private textures: GameTextureSet;
   private audio: AshenAudioEngine;
+  private dialogue: DialogueEngine;
   private isSoftwareGl: boolean;
   private rafId = 0;
   private disposed = false;
   private lastTime = 0;
   private elapsed = 0;
+
+  // Cinematic sequence timers
+  private introLines = ['intro_01_kingdom', 'intro_02_catastrophe', 'intro_03_awakening', 'intro_04_lyra'];
+  private introSceneIndex = 0;
+  private introSceneElapsed = 0;
+  private bossIntroElapsed = 0;
+  private bossIntroDuration = 4.2;
+  private thunderTimer = 14;
 
   // Game state
   private mode: GameMode = 'title';
@@ -289,7 +305,13 @@ export class AshenGameEngine {
       this.settings.masterVolume,
       this.settings.musicVolume,
       this.settings.sfxVolume,
-      this.settings.muted
+      this.settings.muted,
+      this.settings.voiceVolume,
+      this.settings.ambienceVolume
+    );
+    this.dialogue = new DialogueEngine(
+      this.settings.voiceLanguage ?? 'en',
+      this.save.heardDialogues ?? []
     );
 
     // Player articulated knight rig
@@ -404,10 +426,11 @@ export class AshenGameEngine {
       this.renderer.shadowMap.enabled = false;
       return;
     }
-    const maxPr = tier === 'ultra' ? 2 : tier === 'high' ? 1.5 : tier === 'medium' ? 1.25 : 1;
+    const maxPr = tier === 'cinematic' || tier === 'ultra' ? 2 : tier === 'high' ? 1.5 : tier === 'medium' ? 1.25 : 1;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxPr));
     this.renderer.shadowMap.enabled = tier !== 'low';
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.toneMappingExposure = tier === 'cinematic' ? 1.12 : 1.06;
   }
 
   private handleResize(): void {
@@ -493,6 +516,20 @@ export class AshenGameEngine {
       return;
     }
 
+    if (this.mode === 'intro') {
+      if (!e.repeat && (code === 'Escape' || code === 'Space' || code === 'Enter')) {
+        this.skipIntro();
+      }
+      return;
+    }
+
+    if (this.mode === 'boss_intro') {
+      if (!e.repeat && (code === 'Escape' || code === 'Space' || code === 'Enter')) {
+        this.finishBossIntro();
+      }
+      return;
+    }
+
     if (code === 'KeyM' && !e.repeat) {
       this.updateSettings({ ...this.settings, muted: !this.settings.muted });
       return;
@@ -559,7 +596,99 @@ export class AshenGameEngine {
     this.pushCallout(SPELLS[spellId].name, 0.5, 0.72, SPELLS[spellId].color, 'info');
   }
 
-  public startPlaying(fromUserGesture = true): void {
+  private playDialogueLine(id: string, force = false): ActiveDialogue | null {
+    const started = this.dialogue.trigger(id, force);
+    if (started) {
+      this.audio.playVoiceLine(started.audioUrl);
+      this.persistHeardDialogues();
+      this.emitHud();
+    }
+    return started;
+  }
+
+  private persistHeardDialogues(): void {
+    const heard = this.dialogue.getHeardIds();
+    this.save = { ...this.save, heardDialogues: heard };
+  }
+
+  public getDialogueHistory(): DialogueHistoryItem[] {
+    return this.dialogue.history;
+  }
+
+  public handleDialogueChoice(choice: DialogueChoice): void {
+    this.audio.playUiTick();
+    if (choice.nextLineId) {
+      this.playDialogueLine(choice.nextLineId, true);
+      return;
+    }
+    this.audio.stopVoice();
+    this.dialogue.dismissCurrent();
+    if (choice.action === 'open_blacksmith') {
+      this.setMode('sanctuary');
+      this.callbacks.onOpenSanctuary('equipment');
+    } else if (choice.action === 'open_realms') {
+      this.setMode('sanctuary');
+      this.callbacks.onOpenSanctuary('travel');
+    }
+    this.emitHud();
+  }
+
+  public notifyWeaponUpgraded(): void {
+    this.playDialogueLine('blacksmith_upgrade', true);
+  }
+
+  public startOpeningCinematic(): void {
+    this.audio.unlock();
+    if (this.save.currentBiome !== 'forgotten_kingdom') {
+      this.loadBiome('forgotten_kingdom', true);
+    }
+    this.introSceneIndex = 0;
+    this.introSceneElapsed = 0;
+    this.dialogue.clear();
+    this.audio.setMood('intro');
+    this.audio.playBellToll(false);
+    this.audio.playThunder();
+    this.setMode('intro');
+    this.playDialogueLine(this.introLines[0], true);
+  }
+
+  public skipIntro(): void {
+    this.audio.stopVoice();
+    this.dialogue.clear();
+    this.save = { ...this.save, introSeen: true, heardDialogues: this.dialogue.getHeardIds() };
+    this.callbacks.onSaveChange(this.save);
+    this.audio.setMood('explore');
+    this.setMode('playing');
+    this.showBanner(BIOMES[this.save.currentBiome].name, BIOMES[this.save.currentBiome].subtitle, 'area');
+  }
+
+  private startBossIntro(): void {
+    const b = this.boss;
+    if (!b) return;
+    b.active = true;
+    b.state = 'idle';
+    this.bossIntroElapsed = 0;
+    this.audio.playThunder();
+    this.audio.playBellToll(false);
+    this.audio.setMood('boss_p1');
+    const lineId = BOSS_INTRO_LINE_BY_ID[b.def.id];
+    const line = lineId ? this.playDialogueLine(lineId, false) : null;
+    this.bossIntroDuration = line ? Math.max(3.8, line.durationSec + 0.5) : 3.2;
+    this.setMode('boss_intro');
+  }
+
+  public finishBossIntro(): void {
+    if (!this.boss) {
+      this.setMode('playing');
+      return;
+    }
+    this.boss.state = 'chase';
+    this.audio.setBossMode(true, this.boss.phase);
+    this.setMode('playing');
+    this.showBanner(this.boss.def.name, this.boss.def.title, 'phase');
+  }
+
+  public startPlaying(fromUserGesture = true, withIntroIfUnseen = false): void {
     if (fromUserGesture) {
       this.audio.unlock();
     }
@@ -567,6 +696,11 @@ export class AshenGameEngine {
       this.respawnPlayer(false);
     }
     this.keys.clear();
+    if (withIntroIfUnseen && !this.save.introSeen) {
+      this.startOpeningCinematic();
+      return;
+    }
+    this.audio.setMood(this.boss?.active && this.boss.state !== 'dead' ? (this.boss.phase === 2 ? 'boss_p2' : 'boss_p1') : 'explore');
     this.setMode('playing');
     this.showBanner(BIOMES[this.save.currentBiome].name, BIOMES[this.save.currentBiome].subtitle, 'area');
   }
@@ -578,14 +712,22 @@ export class AshenGameEngine {
         ? 'gameover'
         : mode === 'sanctuary'
           ? 'paused'
-          : mode;
-    if (mode !== 'playing') {
+          : mode === 'intro' || mode === 'boss_intro'
+            ? 'playing'
+            : mode;
+    if (mode !== 'playing' && mode !== 'intro' && mode !== 'boss_intro') {
       this.keys.clear();
       this.isDraggingCamera = false;
       document.exitPointerLock?.();
-      this.audio.setBossMode(false);
-    } else if (this.boss?.active && this.boss.state !== 'dead') {
-      this.audio.setBossMode(true);
+      if (mode === 'title') {
+        this.audio.setMood('menu');
+      } else if (mode === 'victory') {
+        this.audio.setMood('ending');
+      } else if (mode === 'paused' || mode === 'sanctuary') {
+        this.audio.setBossMode(false);
+      }
+    } else if (mode === 'playing' && this.boss?.active && this.boss.state !== 'dead') {
+      this.audio.setBossMode(true, this.boss.phase);
     }
     this.callbacks.onModeChange(mode);
     this.emitHud();
@@ -596,7 +738,15 @@ export class AshenGameEngine {
     this.camera.fov = next.fov;
     this.camera.updateProjectionMatrix();
     this.applyGraphicsTier();
-    this.audio.setVolumes(next.masterVolume, next.musicVolume, next.sfxVolume, next.muted);
+    this.dialogue.setLanguage(next.voiceLanguage ?? 'en');
+    this.audio.setVolumes(
+      next.masterVolume,
+      next.musicVolume,
+      next.sfxVolume,
+      next.muted,
+      next.voiceVolume ?? 0.95,
+      next.ambienceVolume ?? 0.52
+    );
   }
 
   public applySaveFromUI(nextSave: SaveState, reloadEquipment = true): void {
@@ -1039,15 +1189,50 @@ export class AshenGameEngine {
       }
     }
 
+    // Gentle ambient thunder on stormy biomes & Lyra floating spirit lantern
+    if (this.world) {
+      const lyraOrb = this.world.lyraMesh.getObjectByName('lyra_orb');
+      if (lyraOrb) {
+        lyraOrb.position.y = 1.18 + Math.sin(this.elapsed * 2.2) * 0.08;
+      }
+      this.world.lyraMesh.position.y = Math.sin(this.elapsed * 1.4) * 0.05;
+      if (this.mode === 'playing' && (this.world.biome.id === 'forgotten_kingdom' || this.world.biome.id === 'abyssal_coast')) {
+        this.thunderTimer -= dt;
+        if (this.thunderTimer <= 0) {
+          this.thunderTimer = 18 + Math.random() * 14;
+          this.audio.playThunder();
+        }
+      }
+    }
+
     if (this.mode === 'title') {
       this.updateTitleCamera(dt);
       this.animatePlayerIdle(dt);
+    } else if (this.mode === 'intro') {
+      this.updateIntroCinematic(dt);
+      this.animatePlayerIdle(dt);
+    } else if (this.mode === 'boss_intro') {
+      this.updateBossIntroCinematic(dt);
+      this.animatePlayerIdle(dt);
     } else if (this.mode === 'playing') {
+      // Tick active dialogue subtitle & queue
+      const dequeued = this.dialogue.tick(dt, true);
+      if (dequeued) {
+        this.audio.playVoiceLine(dequeued.audioUrl);
+        this.emitHud();
+      }
       // Real-time hitstop freezes gameplay physics briefly while camera shake/particles tick
       if (this.hitstopTimer > 0) {
         this.hitstopTimer = Math.max(0, this.hitstopTimer - dt);
       } else {
         this.updatePlaying(dt);
+      }
+      // Adaptive orchestral music mood transitions (explore <-> combat <-> boss)
+      if (this.boss?.active && this.boss.state !== 'dead') {
+        this.audio.setBossMode(true, this.boss.phase);
+      } else {
+        const anyAggro = this.enemies.some((e) => e.state !== 'dead' && e.state !== 'patrol' && Math.hypot(e.x - this.px, e.z - this.pz) < 18);
+        this.audio.setMood(anyAggro ? 'combat' : 'explore');
       }
       this.updateParticles(dt);
       this.updatePlayingCamera(dt);
@@ -1069,7 +1254,7 @@ export class AshenGameEngine {
     this.renderer.render(this.scene, this.camera);
 
     this.hudThrottle += dt;
-    if (this.hudThrottle >= 0.08 && this.mode === 'playing') {
+    if (this.hudThrottle >= 0.08 && (this.mode === 'playing' || this.mode === 'intro' || this.mode === 'boss_intro')) {
       this.hudThrottle = 0;
       this.emitHud();
     }
@@ -1107,6 +1292,94 @@ export class AshenGameEngine {
     const cz = 22 + Math.cos(this.titleOrbitAngle) * 9.5;
     this.camera.position.set(cx, 3.8 + Math.sin(this.elapsed * 0.4) * 0.25, cz);
     this.camera.lookAt(0, 3.2, 6);
+  }
+
+  private updateIntroCinematic(dt: number): void {
+    this.introSceneElapsed += dt;
+    this.dialogue.tick(dt, false);
+    const active = this.dialogue.active;
+    const sceneDur = active ? Math.max(3.6, active.durationSec + 0.55) : 4.2;
+    const t = Math.min(1, this.introSceneElapsed / sceneDur);
+
+    if (this.introSceneIndex === 0) {
+      // Scene 1: Sweeping aerial approach across ruined twin-spire cathedral in storm mist
+      this.camera.position.set(
+        THREE.MathUtils.lerp(-14, 6, t),
+        THREE.MathUtils.lerp(13.5, 6.2, t),
+        THREE.MathUtils.lerp(36, 12, t)
+      );
+      this.camera.lookAt(0, THREE.MathUtils.lerp(7.5, 6.5, t), -28);
+    } else if (this.introSceneIndex === 1) {
+      // Scene 2: The Obsidian Throne, Eternal Flame braziers & Last Sovereign
+      const bz = this.world?.biome.bossSpawnPos.z ?? -30;
+      this.camera.position.set(
+        THREE.MathUtils.lerp(7.5, -5.5, t),
+        THREE.MathUtils.lerp(4.6, 3.8, t),
+        bz + THREE.MathUtils.lerp(14, 9.5, t)
+      );
+      this.camera.lookAt(0, 4.2, bz - 3.5);
+    } else if (this.introSceneIndex === 2) {
+      // Scene 3: Awakening close-up orbiting the Ashen Wanderer beside fallen knight swords
+      const ang = THREE.MathUtils.lerp(2.4, 0.3, t);
+      this.camera.position.set(
+        this.px + Math.sin(ang) * 4.1,
+        THREE.MathUtils.lerp(1.4, 2.2, t),
+        this.pz + Math.cos(ang) * 4.1
+      );
+      this.camera.lookAt(this.px, 1.4, this.pz);
+    } else {
+      // Scene 4: Ethereal Lyra standing beside the archway, transitioning toward gameplay
+      const lp = this.world?.lyraPos ?? { x: -2.4, z: 19.9 };
+      this.camera.position.set(
+        THREE.MathUtils.lerp(lp.x + 1.8, this.px, t),
+        THREE.MathUtils.lerp(1.9, 2.75, t),
+        THREE.MathUtils.lerp(lp.z + 3.4, this.pz + 6.2, t)
+      );
+      this.camera.lookAt(
+        THREE.MathUtils.lerp(lp.x, this.px, t),
+        THREE.MathUtils.lerp(1.5, 2.1, t),
+        THREE.MathUtils.lerp(lp.z, this.pz, t)
+      );
+    }
+
+    if (this.introSceneElapsed >= sceneDur) {
+      this.introSceneElapsed = 0;
+      this.introSceneIndex++;
+      if (this.introSceneIndex >= this.introLines.length) {
+        this.skipIntro();
+        return;
+      }
+      if (this.introSceneIndex === 1) this.audio.playThunder();
+      this.playDialogueLine(this.introLines[this.introSceneIndex], true);
+      this.emitHud();
+    }
+  }
+
+  private updateBossIntroCinematic(dt: number): void {
+    const b = this.boss;
+    if (!b) {
+      this.finishBossIntro();
+      return;
+    }
+    this.bossIntroElapsed += dt;
+    this.dialogue.tick(dt, false);
+    const t = Math.min(1, this.bossIntroElapsed / Math.max(0.5, this.bossIntroDuration));
+    // Dramatic low-angle heroic arc revealing the boss & obsidian throne behind
+    const ang = THREE.MathUtils.lerp(-0.55, 0.42, t);
+    const dist = THREE.MathUtils.lerp(11.5, 8.2, t);
+    this.camera.position.set(
+      b.x + Math.sin(ang) * dist,
+      THREE.MathUtils.lerp(1.8, 3.3, t),
+      b.z + Math.cos(ang) * dist
+    );
+    this.camera.lookAt(b.x, 3.0 * b.def.scale * 0.65, b.z);
+    // Boss majestic idle breathe / rise pose
+    b.rig.body.position.y = 1.65 * b.def.scale + Math.sin(this.elapsed * 2.1) * 0.08;
+    b.rig.rightArm.rotation.x = THREE.MathUtils.lerp(-0.6, -1.25, Math.sin(t * Math.PI));
+
+    if (this.bossIntroElapsed >= this.bossIntroDuration) {
+      this.finishBossIntro();
+    }
   }
 
   private animatePlayerIdle(dt: number): void {
@@ -1213,8 +1486,20 @@ export class AshenGameEngine {
       }
     }
 
-    // Check interactable bonfire / shrine
+    // Check interactable Lyra / Blacksmith / Bonfire / Shrine
     if (this.bufInteract > 0 && isIdleOrBlock && this.world) {
+      const lyraDist = Math.hypot(this.px - this.world.lyraPos.x, this.pz - this.world.lyraPos.z);
+      if (lyraDist < 3.6) {
+        this.bufInteract = 0;
+        this.playDialogueLine('lyra_campfire', true);
+        return;
+      }
+      const smithDist = Math.hypot(this.px - this.world.blacksmithPos.x, this.pz - this.world.blacksmithPos.z);
+      if (smithDist < 3.6) {
+        this.bufInteract = 0;
+        this.playDialogueLine('blacksmith_greet', true);
+        return;
+      }
       const bfDist = Math.hypot(this.px - this.world.biome.bonfirePos.x, this.pz - this.world.biome.bonfirePos.z);
       if (bfDist < 4.2) {
         this.bufInteract = 0;
@@ -1667,12 +1952,15 @@ export class AshenGameEngine {
       this.spawnBurst(b.x, 2.0, b.z, 40, 1.0, 0.45, 0.15, 9.0);
       this.showBanner('PHASE II', `${b.def.name} Awakens`, 'phase');
       if (b.def.id === 'last_sovereign' && this.world) {
-        // Dramatic eclipse sky shift!
+        // Dramatic eclipse sky shift & Phase 2 spoken dialogue!
         this.world.skyMat.uniforms.uHorizonColor.value.set('#5e2214');
         this.world.skyMat.uniforms.uTopColor.value.set('#14080a');
         this.world.sunLight.color.set('#ff8844');
         (this.scene.fog as THREE.FogExp2).color.set('#301410');
+        this.audio.playThunder();
+        this.playDialogueLine('boss_sovereign_phase2', false);
       }
+      this.audio.setBossMode(true, 2);
     }
 
     if (b.hp <= 0) {
@@ -1681,6 +1969,7 @@ export class AshenGameEngine {
       b.active = false;
       (b.telegraphRing.material as THREE.MeshBasicMaterial).opacity = 0;
       this.audio.setBossMode(false);
+      this.audio.setMood('victory');
       this.audio.playBellToll(true);
       this.spawnBurst(b.x, 2.4, b.z, 55, 1.0, 0.82, 0.38, 10.0);
       const reward = applyBossDefeat(this.save, b.def.id);
@@ -1694,9 +1983,10 @@ export class AshenGameEngine {
       this.showBanner('BOSS FELLED', `+${reward.shardsGained} Shards${unlockedNote}`, 'boss_slain');
 
       if (b.def.id === 'last_sovereign') {
+        this.playDialogueLine('ending_narrator', true);
         window.setTimeout(() => {
           if (!this.disposed) this.setMode('victory');
-        }, 1800);
+        }, 2800);
       }
     } else if (b.poise <= 0) {
       b.poise = b.maxPoise;
@@ -1947,12 +2237,10 @@ export class AshenGameEngine {
     const dz = this.pz - b.z;
     const dist = Math.hypot(dx, dz);
 
-    // Activate boss when player crosses the northern fog gate or strikes boss
+    // Trigger cinematic boss introduction when player crosses the northern fog gate
     if (!b.active && dist < 24) {
-      b.active = true;
-      b.state = 'chase';
-      this.audio.setBossMode(true);
-      this.showBanner(b.def.name, b.def.title, 'phase');
+      this.startBossIntro();
+      return;
     }
     if (!b.active) {
       b.rig.body.position.y = 1.65 * b.def.scale + Math.sin(this.elapsed * 1.4) * 0.06;
@@ -2176,7 +2464,11 @@ export class AshenGameEngine {
 
     let promptText: string | null = null;
     if (this.world) {
-      if (Math.hypot(this.px - this.world.biome.bonfirePos.x, this.pz - this.world.biome.bonfirePos.z) < 4.2) {
+      if (Math.hypot(this.px - this.world.lyraPos.x, this.pz - this.world.lyraPos.z) < 3.6) {
+        promptText = '[E] Speak with Lyra';
+      } else if (Math.hypot(this.px - this.world.blacksmithPos.x, this.pz - this.world.blacksmithPos.z) < 3.6) {
+        promptText = '[E] Speak with Forgotten Blacksmith';
+      } else if (Math.hypot(this.px - this.world.biome.bonfirePos.x, this.pz - this.world.biome.bonfirePos.z) < 4.2) {
         promptText = '[E] Rest at Ashen Bonfire';
       } else {
         for (const sh of this.world.shrines) {
@@ -2187,6 +2479,11 @@ export class AshenGameEngine {
         }
       }
     }
+
+    const activeQuest = this.save.quests.find((q) => !q.completed);
+    const questObjective = activeQuest
+      ? activeQuest.title
+      : 'All seals reclaimed — Peace rests over Aethoria';
 
     const lockPos = this.getLockedTargetPos();
     const lockScreenPos = lockPos ? this.projectToScreen(lockPos.x, lockPos.y, lockPos.z) : null;
@@ -2216,7 +2513,7 @@ export class AshenGameEngine {
       shieldBlocking: this.combatSM.state === 'block',
       lockedOn: lockPos !== null,
       lockScreenPos,
-      bossActive: Boolean(this.boss?.active && this.boss.state !== 'dead'),
+      bossActive: Boolean(this.boss?.active && this.boss.state !== 'dead' && this.mode === 'playing'),
       bossName: this.boss?.def.name ?? '',
       bossTitle: this.boss?.def.title ?? '',
       bossHp: Math.round(this.boss?.hp ?? 0),
@@ -2236,6 +2533,20 @@ export class AshenGameEngine {
       callouts: [...this.callouts],
       comboStep: this.combatSM.comboStep,
       lowHpRatio: this.hp / Math.max(1, stats.maxHp),
+      questObjective,
+      introSceneIndex: this.introSceneIndex,
+      bossIntroName: this.boss?.def.name ?? '',
+      bossIntroTitle: this.boss?.def.title ?? '',
+      activeDialogue: this.dialogue.active
+        ? {
+            id: this.dialogue.active.id,
+            speaker: this.dialogue.active.speaker,
+            speakerTitle: this.dialogue.active.speakerTitle,
+            text: this.dialogue.active.text,
+            nativeAudio: this.dialogue.active.nativeAudio,
+            choices: this.dialogue.active.choices,
+          }
+        : null,
     });
   }
 

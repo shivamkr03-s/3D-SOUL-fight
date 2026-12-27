@@ -6,9 +6,14 @@ import {
   buildBrokenPillar,
   buildCathedralSideWall,
   buildDeadTree,
+  buildFallenKnightRelic,
+  buildForgottenBlacksmith,
   buildGothicArch,
   buildGothicCathedralFacade,
+  buildLyraSpirit,
+  buildObsidianThrone,
   buildRubblePile,
+  buildShipwreck,
   buildShrineRelic,
   buildTatteredBanner,
 } from './models';
@@ -53,6 +58,10 @@ export interface BuiltBiomeWorld {
   shrines: WorldShrine[];
   enemySpawns: EnemySpawnPoint[];
   bonfireLight: THREE.PointLight;
+  lyraPos: { x: number; z: number };
+  lyraMesh: THREE.Group;
+  blacksmithPos: { x: number; z: number };
+  blacksmithMesh: THREE.Group;
   fogGatePos: { x: number; z: number };
   fogGateMesh: THREE.Mesh;
   animatedShaders: THREE.ShaderMaterial[];
@@ -182,12 +191,37 @@ export function buildBiomeWorld(
   spawnDisc.receiveShadow = true;
   group.add(spawnDisc);
 
-  // 4. Bonfire checkpoint
+  // 4. Bonfire checkpoint, Lyra Spirit Guide, Forgotten Blacksmith & fallen knight props
   const bonfire = buildBonfire(textures);
   bonfire.group.position.set(biome.bonfirePos.x, 0, biome.bonfirePos.z);
   group.add(bonfire.group);
   animatedShaders.push(bonfire.flameMat);
   obstacles.push({ x: biome.bonfirePos.x, z: biome.bonfirePos.z, radius: 1.5 });
+
+  const lyraPos = { x: -2.4, z: biome.bonfirePos.z - 2.6 };
+  const lyraMesh = buildLyraSpirit(textures);
+  lyraMesh.position.set(lyraPos.x, 0, lyraPos.z);
+  lyraMesh.rotation.y = 0.55;
+  group.add(lyraMesh);
+  obstacles.push({ x: lyraPos.x, z: lyraPos.z, radius: 0.7 });
+
+  const blacksmithPos = { x: 6.8, z: biome.bonfirePos.z + 0.6 };
+  const blacksmithMesh = buildForgottenBlacksmith(textures);
+  blacksmithMesh.position.set(blacksmithPos.x, 0, blacksmithPos.z);
+  blacksmithMesh.rotation.y = -1.35;
+  group.add(blacksmithMesh);
+  obstacles.push({ x: blacksmithPos.x, z: blacksmithPos.z, radius: 0.9 });
+
+  // Atmospheric fallen knight sword & shield relics flanking courtyard spawn
+  [
+    { x: -3.8, z: 25.2, ry: 0.8 },
+    { x: 3.1, z: 19.6, ry: -0.6 },
+  ].forEach((fk) => {
+    const relic = buildFallenKnightRelic(textures);
+    relic.position.set(fk.x, 0, fk.z);
+    relic.rotation.y = fk.ry;
+    group.add(relic);
+  });
 
   // 5. Monumental Northern Fog Gate / Curved Gothic Arch framing the spawn vista
   const fogGatePos = { x: 0, z: biome.bossSpawnPos.z + 20 };
@@ -211,6 +245,15 @@ export function buildBiomeWorld(
   );
   cathedral.position.set(0, 0, biome.bossSpawnPos.z - 25);
   group.add(cathedral);
+
+  // Iconic Obsidian Gothic Throne flanked by blazing braziers behind the Final Sovereign
+  if (biomeId === 'forgotten_kingdom') {
+    const throne = buildObsidianThrone(textures);
+    throne.group.position.set(0, 0, biome.bossSpawnPos.z - 4.8);
+    group.add(throne.group);
+    throne.flameMats.forEach((fm) => animatedShaders.push(fm));
+    obstacles.push({ x: 0, z: biome.bossSpawnPos.z - 4.8, radius: 2.2 });
+  }
 
   // Flanking ruined nave walls enclosing the courtyard approach (eliminates empty flat horizon!)
   if (biomeId !== 'abyssal_coast') {
@@ -441,20 +484,16 @@ export function buildBiomeWorld(
     pier.position.set(0, -0.7, 2);
     group.add(pier);
 
-    const hull = new THREE.Mesh(
-      new THREE.BoxGeometry(4.4, 3.2, 15.0),
-      new THREE.MeshStandardMaterial({ map: textures.barkMap, normalMap: textures.barkNormal, color: '#3b3026', roughness: 0.94 })
-    );
-    hull.position.set(22, 0.6, -4);
-    hull.rotation.set(0.18, 0.5, -0.26);
-    group.add(hull);
-    const mast = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.18, 0.28, 14, 8),
-      new THREE.MeshStandardMaterial({ map: textures.barkMap, color: '#2b221b', roughness: 0.95 })
-    );
-    mast.position.set(22, 5.8, -4);
-    mast.rotation.z = -0.35;
-    group.add(mast);
+    const wreckA = buildShipwreck(textures);
+    wreckA.position.set(22, -0.4, -12);
+    wreckA.rotation.set(0.18, 0.52, -0.24);
+    group.add(wreckA);
+
+    const wreckB = buildShipwreck(textures);
+    wreckB.scale.setScalar(0.85);
+    wreckB.position.set(-24, -0.6, -24);
+    wreckB.rotation.set(-0.14, -0.65, 0.22);
+    group.add(wreckB);
   }
 
   // 11. Loot / Upgrade Shrines inside each region
@@ -572,6 +611,10 @@ export function buildBiomeWorld(
     shrines,
     enemySpawns,
     bonfireLight: bonfire.light,
+    lyraPos,
+    lyraMesh,
+    blacksmithPos,
+    blacksmithMesh,
     fogGatePos,
     fogGateMesh,
     animatedShaders,

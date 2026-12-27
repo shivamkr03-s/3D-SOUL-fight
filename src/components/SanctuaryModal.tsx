@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { ARMORS, BIOME_ORDER, BIOMES, BOSSES, SPELLS, WEAPONS } from '../game/catalog';
+import type { DialogueHistoryItem } from '../game/dialogueEngine';
 import {
   applyLevelUp,
   applyUpgradeWeapon,
@@ -9,40 +10,56 @@ import {
   upgradeWeaponCost,
   xpForNextLevel,
 } from '../game/rules';
-import type { BiomeId, GameSettings, GraphicsTier, PlayerAttributes, SaveState } from '../game/types';
+import type { BiomeId, GameSettings, GraphicsTier, PlayerAttributes, SaveState, VoiceLanguage } from '../game/types';
 import { ShardIcon, SpellIcon, WeaponIcon } from './Icons';
 
 interface SanctuaryModalProps {
   initialTab?: string;
   save: SaveState;
   settings: GameSettings;
+  dialogueHistory: DialogueHistoryItem[];
   onUpdateSave: (next: SaveState, reloadEquip?: boolean) => void;
+  onWeaponUpgraded?: () => void;
   onUpdateSettings: (next: GameSettings) => void;
   onTravel: (biomeId: BiomeId) => void;
   onRestHeal: () => void;
+  onWatchIntro?: () => void;
   onClose: () => void;
   onManualSave: () => void;
   onResetSave: () => void;
 }
 
-type TabId = 'character' | 'equipment' | 'spells' | 'travel' | 'quests' | 'settings';
+type TabId = 'character' | 'equipment' | 'spells' | 'travel' | 'quests' | 'story' | 'settings' | 'controls' | 'credits';
+
+const ALL_TABS: TabId[] = [
+  'character',
+  'equipment',
+  'spells',
+  'travel',
+  'quests',
+  'story',
+  'settings',
+  'controls',
+  'credits',
+];
 
 export function SanctuaryModal({
   initialTab = 'character',
   save,
   settings,
+  dialogueHistory,
   onUpdateSave,
+  onWeaponUpgraded,
   onUpdateSettings,
   onTravel,
   onRestHeal,
+  onWatchIntro,
   onClose,
   onManualSave,
   onResetSave,
 }: SanctuaryModalProps) {
   const [tab, setTab] = useState<TabId>(
-    (['character', 'equipment', 'spells', 'travel', 'quests', 'settings'].includes(initialTab)
-      ? initialTab
-      : 'character') as TabId
+    (ALL_TABS.includes(initialTab as TabId) ? initialTab : 'character') as TabId
   );
   const [saveNote, setSaveNote] = useState<string | null>(null);
 
@@ -63,7 +80,10 @@ export function SanctuaryModal({
     { id: 'spells', label: 'Spells' },
     { id: 'travel', label: 'Realms' },
     { id: 'quests', label: 'Quests' },
+    { id: 'story', label: 'Story Log' },
     { id: 'settings', label: 'Settings' },
+    { id: 'controls', label: 'Controls' },
+    { id: 'credits', label: 'Credits' },
   ];
 
   const attrMeta: { key: keyof PlayerAttributes; label: string; desc: string }[] = [
@@ -74,9 +94,25 @@ export function SanctuaryModal({
     { key: 'intelligence', label: 'Intelligence', desc: 'Mana & Sorcery' },
   ];
 
+  const controlRows = [
+    { key: 'W A S D', action: 'Move & orient relative to camera' },
+    { key: 'Mouse / Drag', action: 'Orbit third-person camera' },
+    { key: 'Left Click', action: 'Light attack (3-hit combo)' },
+    { key: 'Right Click', action: 'Heavy charged attack' },
+    { key: 'Space', action: 'Dodge roll (invulnerability frames)' },
+    { key: 'Q', action: 'Parry / Guard stance' },
+    { key: 'R / 1–4', action: 'Cast spell / Switch active spell' },
+    { key: 'F', action: 'Drink Crimson Flask (heal)' },
+    { key: 'Tab', action: 'Toggle enemy lock-on' },
+    { key: 'E', action: 'Talk to Lyra / Blacksmith · Rest at Bonfire' },
+    { key: 'I', action: 'Open Ashen Sanctuary menu' },
+    { key: 'M', action: 'Mute / Unmute all audio' },
+    { key: 'Esc', action: 'Pause / Skip cinematic' },
+  ];
+
   return (
-    <div className="fixed inset-0 z-30 flex items-center justify-center p-4 sm:p-6 bg-black/72">
-      <div className="hud-panel modal-enter w-full max-w-[920px] max-h-[86vh] flex flex-col">
+    <div className="fixed inset-0 z-30 flex items-center justify-center p-4 sm:p-6 bg-black/78">
+      <div className="hud-panel modal-enter w-full max-w-[960px] max-h-[88vh] flex flex-col">
         {/* Top Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-[#d4af68]/20">
           <div className="flex items-baseline gap-4">
@@ -105,7 +141,7 @@ export function SanctuaryModal({
               key={t.id}
               type="button"
               onClick={() => setTab(t.id)}
-              className={`px-4 py-1.5 text-xs font-display tracking-[0.14em] uppercase whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+              className={`px-3.5 py-1.5 text-[11px] font-display tracking-[0.12em] uppercase whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
                 tab === t.id
                   ? 'bg-[#c89e4e]/25 text-[#f7ebd2] shadow-[inset_0_0_0_1px_rgba(218,180,106,0.55)]'
                   : 'text-[#b8ae99] hover:text-[#f0e4ca]'
@@ -271,7 +307,10 @@ export function SanctuaryModal({
                               <button
                                 type="button"
                                 disabled={!canUp}
-                                onClick={() => onUpdateSave(applyUpgradeWeapon(save, w.id), true)}
+                                onClick={() => {
+                                  onUpdateSave(applyUpgradeWeapon(save, w.id), true);
+                                  onWeaponUpgraded?.();
+                                }}
                                 className="btn-stone px-2.5 py-1 text-[10px] font-mono-num cursor-pointer"
                                 title={`Upgrade: ${cost.shards} shards, ${cost.stones} stone(s)`}
                               >
@@ -450,6 +489,46 @@ export function SanctuaryModal({
             </div>
           )}
 
+          {tab === 'story' && (
+            <div className="flex flex-col gap-4">
+              <div className="flex items-center justify-between border-b border-white/10 pb-2">
+                <div className="font-display text-xs tracking-[0.18em] text-[#e6c989] uppercase">
+                  Chronicle & Dialogue Log
+                </div>
+                {onWatchIntro && (
+                  <button
+                    type="button"
+                    onClick={onWatchIntro}
+                    className="btn-gold px-3 py-1 text-[10px] font-display tracking-[0.14em] uppercase cursor-pointer"
+                  >
+                    Replay Intro Cinematic
+                  </button>
+                )}
+              </div>
+              {dialogueHistory.length === 0 ? (
+                <div className="py-10 text-center text-sm text-[#9d927c] italic">
+                  Speak with Lyra, the Forgotten Blacksmith, or watch the opening cinematic to record entries in the Chronicle.
+                </div>
+              ) : (
+                <div className="flex flex-col gap-2.5">
+                  {dialogueHistory.map((item, idx) => (
+                    <div
+                      key={`${item.id}-${idx}`}
+                      className="p-3.5 bg-[#171921]/85 shadow-[inset_0_0_0_1px_rgba(212,175,104,0.16)]"
+                    >
+                      <div className="font-display text-[11px] tracking-[0.16em] uppercase text-[#e6c278]">
+                        {item.speaker}
+                      </div>
+                      <p className="mt-1 font-body text-sm text-[#efe5cf] leading-relaxed">
+                        “{item.text}”
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
           {tab === 'settings' && (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
               <div className="flex flex-col gap-4">
@@ -458,13 +537,13 @@ export function SanctuaryModal({
                 </div>
                 <div>
                   <label className="block text-xs text-[#b8ae99] mb-1.5">Graphics Preset</label>
-                  <div className="grid grid-cols-4 gap-1.5">
-                    {(['low', 'medium', 'high', 'ultra'] as GraphicsTier[]).map((tier) => (
+                  <div className="grid grid-cols-5 gap-1.5">
+                    {(['low', 'medium', 'high', 'ultra', 'cinematic'] as GraphicsTier[]).map((tier) => (
                       <button
                         key={tier}
                         type="button"
                         onClick={() => onUpdateSettings({ ...settings, graphicsTier: tier })}
-                        className={`py-1.5 text-xs font-display uppercase cursor-pointer ${
+                        className={`py-1.5 text-[10px] font-display uppercase cursor-pointer ${
                           settings.graphicsTier === tier ? 'btn-gold' : 'btn-stone'
                         }`}
                       >
@@ -521,11 +600,40 @@ export function SanctuaryModal({
                     className="accent-[#d4af68]"
                   />
                 </label>
+
+                <div className="pt-2 border-t border-white/10 flex flex-col gap-3">
+                  <div className="font-display text-xs tracking-[0.18em] text-[#e6c989] uppercase">
+                    Voice & Subtitles
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    {(['en', 'hi'] as VoiceLanguage[]).map((lang) => (
+                      <button
+                        key={lang}
+                        type="button"
+                        onClick={() => onUpdateSettings({ ...settings, voiceLanguage: lang })}
+                        className={`py-2 text-xs cursor-pointer ${
+                          settings.voiceLanguage === lang ? 'btn-gold font-display' : 'btn-stone'
+                        }`}
+                      >
+                        {lang === 'en' ? 'English (16/16 Voices)' : 'हिंदी (7 Native + Subs)'}
+                      </button>
+                    ))}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onUpdateSettings({ ...settings, subtitlesEnabled: !settings.subtitlesEnabled })
+                    }
+                    className="btn-stone py-2 px-4 text-xs font-display tracking-widest uppercase cursor-pointer"
+                  >
+                    Subtitles: {settings.subtitlesEnabled ? 'On' : 'Off'}
+                  </button>
+                </div>
               </div>
 
-              <div className="flex flex-col gap-4">
+              <div className="flex flex-col gap-3.5">
                 <div className="font-display text-xs tracking-[0.18em] text-[#e6c989] uppercase border-b border-white/10 pb-2">
-                  Audio Mixer
+                  5-Bus Audio Mixer
                 </div>
                 <label className="flex flex-col gap-1 text-xs text-[#b8ae99]">
                   <span className="flex justify-between">
@@ -546,7 +654,24 @@ export function SanctuaryModal({
                 </label>
                 <label className="flex flex-col gap-1 text-xs text-[#b8ae99]">
                   <span className="flex justify-between">
-                    <span>Music & Ambience</span>
+                    <span>Voice Acting</span>
+                    <span className="font-mono-num text-[#f2e8d4]">{Math.round(settings.voiceVolume * 100)}%</span>
+                  </span>
+                  <input
+                    type="range"
+                    min="0"
+                    max="1"
+                    step="0.05"
+                    value={settings.voiceVolume}
+                    onChange={(e) =>
+                      onUpdateSettings({ ...settings, voiceVolume: Number(e.target.value) })
+                    }
+                    className="accent-[#d4af68]"
+                  />
+                </label>
+                <label className="flex flex-col gap-1 text-xs text-[#b8ae99]">
+                  <span className="flex justify-between">
+                    <span>Adaptive Orchestral Score</span>
                     <span className="font-mono-num text-[#f2e8d4]">{Math.round(settings.musicVolume * 100)}%</span>
                   </span>
                   <input
@@ -563,7 +688,24 @@ export function SanctuaryModal({
                 </label>
                 <label className="flex flex-col gap-1 text-xs text-[#b8ae99]">
                   <span className="flex justify-between">
-                    <span>Sound Effects</span>
+                    <span>World Ambience</span>
+                    <span className="font-mono-num text-[#f2e8d4]">{Math.round(settings.ambienceVolume * 100)}%</span>
+                  </span>
+                  <input
+                    type="range"
+                    min="0"
+                    max="1"
+                    step="0.05"
+                    value={settings.ambienceVolume}
+                    onChange={(e) =>
+                      onUpdateSettings({ ...settings, ambienceVolume: Number(e.target.value) })
+                    }
+                    className="accent-[#d4af68]"
+                  />
+                </label>
+                <label className="flex flex-col gap-1 text-xs text-[#b8ae99]">
+                  <span className="flex justify-between">
+                    <span>Combat Sound Effects</span>
                     <span className="font-mono-num text-[#f2e8d4]">{Math.round(settings.sfxVolume * 100)}%</span>
                   </span>
                   <input
@@ -581,10 +723,74 @@ export function SanctuaryModal({
                 <button
                   type="button"
                   onClick={() => onUpdateSettings({ ...settings, muted: !settings.muted })}
-                  className="btn-stone py-2 px-4 text-xs font-display tracking-widest uppercase cursor-pointer"
+                  className="btn-stone mt-1 py-2 px-4 text-xs font-display tracking-widest uppercase cursor-pointer"
                 >
                   {settings.muted ? 'Unmute All Audio' : 'Mute All Audio'}
                 </button>
+              </div>
+            </div>
+          )}
+
+          {tab === 'controls' && (
+            <div className="max-w-xl mx-auto flex flex-col gap-2">
+              <div className="font-display text-xs tracking-[0.18em] text-[#e6c989] uppercase border-b border-white/10 pb-2 mb-1">
+                Key Bindings & Combat
+              </div>
+              {controlRows.map((row) => (
+                <div
+                  key={row.key}
+                  className="flex items-center justify-between py-2 border-b border-white/5 text-sm"
+                >
+                  <span className="font-mono-num text-xs text-[#e6c278]">{row.key}</span>
+                  <span className="text-[#d4cab4] text-right">{row.action}</span>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {tab === 'credits' && (
+            <div className="max-w-2xl mx-auto flex flex-col gap-5 text-sm text-[#cfc5af] leading-relaxed">
+              <div>
+                <h3 className="font-display text-base tracking-[0.2em] text-[#f2e6cb] uppercase">
+                  Ashen Realm — The Last Sovereign
+                </h3>
+                <p className="text-xs italic text-[#b5a584] mt-0.5">
+                  Original Dark-Fantasy 3D Action RPG (Browser WebGL2 Edition)
+                </p>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+                <div className="p-4 bg-[#171921]/85 shadow-[inset_0_0_0_1px_rgba(212,175,104,0.2)]">
+                  <div className="font-display tracking-[0.16em] uppercase text-[#e6c278] mb-1.5">
+                    Voice Acting & Mastering
+                  </div>
+                  <p className="text-[#bcb29e]">
+                    23 original mastered MP3 voice lines (16 complete English + 7 native Hindi lines, with Hindi subtitles paired to English audio for remaining boss/epilogue lines) synthesized via Gemini 3.8 TTS and processed through ffmpeg EQ, reverb, and loudness normalization.
+                  </p>
+                </div>
+                <div className="p-4 bg-[#171921]/85 shadow-[inset_0_0_0_1px_rgba(212,175,104,0.2)]">
+                  <div className="font-display tracking-[0.16em] uppercase text-[#e6c278] mb-1.5">
+                    Adaptive Score & Sound
+                  </div>
+                  <p className="text-[#bcb29e]">
+                    5-bus Web Audio engine (Master, Voice with automatic ducking, Adaptive Orchestral Score, Biome Ambience, and Combat SFX) with thunder, bell tolls, war drums, and surface-aware footsteps.
+                  </p>
+                </div>
+                <div className="p-4 bg-[#171921]/85 shadow-[inset_0_0_0_1px_rgba(212,175,104,0.2)]">
+                  <div className="font-display tracking-[0.16em] uppercase text-[#e6c278] mb-1.5">
+                    Rendering & 3D World
+                  </div>
+                  <p className="text-[#bcb29e]">
+                    Three.js WebGL2 PBR engine with custom shaders, ACES tone mapping, 5 distinct biomes, Opening & Boss Intro cinematics, Lyra, the Forgotten Blacksmith, the Obsidian Throne, and Abyssal shipwrecks.
+                  </p>
+                </div>
+                <div className="p-4 bg-[#171921]/85 shadow-[inset_0_0_0_1px_rgba(212,175,104,0.2)]">
+                  <div className="font-display tracking-[0.16em] uppercase text-[#e6c278] mb-1.5">
+                    Native UE5 Companion
+                  </div>
+                  <p className="text-[#bcb29e]">
+                    A companion Unreal Engine 5.4 C++ architecture scaffold is included in the repository for future desktop GPU builds using Lumen, Nanite, and Metahumans.
+                  </p>
+                </div>
               </div>
             </div>
           )}

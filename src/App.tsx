@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { CinematicOverlay } from './components/CinematicOverlay';
 import { HudOverlay } from './components/HudOverlay';
 import { SanctuaryModal } from './components/SanctuaryModal';
 import { GameOverModal, PauseModal } from './components/StatusModals';
@@ -12,7 +13,7 @@ import {
   serializeSave,
   SETTINGS_STORAGE_KEY,
 } from './game/rules';
-import type { BiomeId, GameMode, GameSettings, HudSnapshot, SaveState } from './game/types';
+import type { BiomeId, GameMode, GameSettings, HudSnapshot, SaveState, VoiceLanguage } from './game/types';
 
 function loadStoredSave(): { save: SaveState; existed: boolean } {
   try {
@@ -82,6 +83,11 @@ const INITIAL_HUD: HudSnapshot = {
   callouts: [],
   comboStep: 0,
   lowHpRatio: 1,
+  questObjective: 'Speak with Lyra or challenge the Last Sovereign',
+  introSceneIndex: 0,
+  bossIntroName: '',
+  bossIntroTitle: '',
+  activeDialogue: null,
 };
 
 export default function App() {
@@ -120,6 +126,7 @@ export default function App() {
       },
       onModeChange: (nextMode) => setMode(nextMode),
       onOpenSanctuary: (tab) => {
+        prevModeRef.current = 'playing';
         if (tab) setSanctuaryTab(tab);
       },
       onWebglError: () => setWebglError(true),
@@ -154,16 +161,25 @@ export default function App() {
     engineRef.current?.updateSettings(next);
   };
 
+  const handleLanguageChange = (voiceLanguage: VoiceLanguage) => {
+    handleUpdateSettings({ ...settings, voiceLanguage });
+  };
+
   const handleNewGame = () => {
     const fresh = createInitialSaveState();
     setSave(fresh);
     persistSave(fresh);
     engineRef.current?.applySaveFromUI(fresh, true);
-    engineRef.current?.startPlaying();
+    engineRef.current?.startOpeningCinematic();
   };
 
   const handleContinue = () => {
-    engineRef.current?.startPlaying();
+    engineRef.current?.startPlaying(true, true);
+  };
+
+  const handleWatchIntro = () => {
+    prevModeRef.current = 'playing';
+    engineRef.current?.startOpeningCinematic();
   };
 
   const handleTravel = (biomeId: BiomeId) => {
@@ -216,12 +232,28 @@ export default function App() {
       {mode === 'title' && (
         <TitleScreen
           hasSave={hasSave}
+          voiceLanguage={settings.voiceLanguage}
+          onChangeLanguage={handleLanguageChange}
           onNewGame={handleNewGame}
           onContinue={handleContinue}
-          onOpenSettings={() => {
+          onWatchIntro={handleWatchIntro}
+          onOpenTab={(tab) => {
             prevModeRef.current = 'title';
-            setSanctuaryTab('settings');
+            setSanctuaryTab(tab);
             engineRef.current?.setMode('sanctuary');
+          }}
+        />
+      )}
+
+      {(mode === 'intro' || mode === 'boss_intro') && (
+        <CinematicOverlay
+          mode={mode}
+          hud={hud}
+          subtitlesEnabled={settings.subtitlesEnabled}
+          language={settings.voiceLanguage}
+          onSkip={() => {
+            if (mode === 'intro') engineRef.current?.skipIntro();
+            else engineRef.current?.finishBossIntro();
           }}
         />
       )}
@@ -230,6 +262,8 @@ export default function App() {
         <HudOverlay
           hud={hud}
           muted={settings.muted}
+          subtitlesEnabled={settings.subtitlesEnabled}
+          voiceLanguage={settings.voiceLanguage}
           onToggleMute={() => handleUpdateSettings({ ...settings, muted: !settings.muted })}
           onPause={() => engineRef.current?.setMode('paused')}
           onOpenSanctuary={() => {
@@ -237,6 +271,7 @@ export default function App() {
             setSanctuaryTab('character');
             engineRef.current?.setMode('sanctuary');
           }}
+          onDialogueChoice={(choice) => engineRef.current?.handleDialogueChoice(choice)}
         />
       )}
 
@@ -245,10 +280,13 @@ export default function App() {
           initialTab={sanctuaryTab}
           save={save}
           settings={settings}
+          dialogueHistory={engineRef.current?.getDialogueHistory() ?? []}
           onUpdateSave={handleUpdateSave}
+          onWeaponUpgraded={() => engineRef.current?.notifyWeaponUpgraded()}
           onUpdateSettings={handleUpdateSettings}
           onTravel={handleTravel}
           onRestHeal={() => engineRef.current?.refillAtBonfire()}
+          onWatchIntro={handleWatchIntro}
           onClose={() => {
             const target = prevModeRef.current === 'title' ? 'title' : 'playing';
             engineRef.current?.setMode(target);

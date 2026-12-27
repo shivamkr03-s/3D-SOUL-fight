@@ -1,0 +1,1151 @@
+# ASHEN REALM V3 — ULTIMATE AAA GAME RECONSTRUCTION, CINEMATIC STORY, VOICE ACTING AND PHOTOREALISTIC GRAPHICS
+
+## 1. PRIMARY MISSION
+
+Act as a complete world-class AAA game development studio consisting of senior game developers, rendering engineers, cinematic directors, 3D artists, character designers, animation engineers, story writers, voice directors, music composers, sound designers and quality assurance engineers.
+
+Existing game:
+https://3-d-soul-fight-118f.vercel.app/
+
+Primary YouTube reference:
+https://youtu.be/EgxSL5SyuW8?si=1CQ3cTdxBDDZ2E6-
+
+The existing game still does not match the required visual references.
+
+Previous development iterations have failed to achieve the desired graphical realism and cinematic immersion.
+
+Your mission is to transform the existing project into an exceptionally polished, photorealistic, story-driven, third-person Souls-like action RPG.
+
+The game must feel like a real modern AAA-style game, not a basic web game, low-poly prototype, procedural geometry demonstration or frontend project.
+
+Use the following games as additional artistic and technical quality benchmarks:
+
+- Black Myth: Wukong
+- Elden Ring
+- Demon's Souls Remake
+- Dark Souls III
+- Lords of the Fallen
+- God of War Ragnarök
+- Hellblade II
+
+Match their general production quality, cinematic atmosphere and graphical sophistication through original content.
+
+Do not copy proprietary characters, maps, dialogue, music or extracted commercial game assets.
+
+---
+
+## 2. FIRST INSPECT THE EXISTING GAME AND REFERENCE VIDEO
+
+Before implementation:
+
+1. Locate the existing GitHub repository and project source code.
+2. Inspect the current deployed Vercel build.
+3. Launch the game in an actual GPU-enabled browser.
+4. Capture screenshots and gameplay recordings.
+5. Inspect all existing characters, maps, materials, animations, combat systems, sounds and UI.
+6. Identify why previous visual upgrades failed.
+7. Analyze the supplied visual reference images.
+8. Analyze the YouTube reference using available authorized video-analysis tools.
+9. Inspect the creator's downloadable game and public source repository if accessible and appropriately licensed.
+
+Study these reference video sections:
+
+- 05:25 — Ten-hour game
+- 07:57 — Forge Area
+- 09:15 — Forest Biome
+- 11:07 — Winter Biome
+- 13:37 — Final Boss
+- 15:41 — Ocean Biome
+- 18:45 — Final Boss Rematch
+
+Extract observable visual direction, environmental scale, gameplay pacing, character movement, combat, storytelling, dialogue delivery, music, voice acting and cinematic presentation.
+
+Create a reference-to-implementation feature matrix.
+
+If any reference footage or audio cannot be accessed, document that limitation and use the supplied reference images and verified information.
+
+Never fabricate a reference analysis.
+
+---
+
+## 3. REBUILD THE GAME ARCHITECTURE
+
+Do not continue applying minor cosmetic patches to an inadequate rendering architecture.
+
+Inspect whether the current implementation can support realistic 3D rendering.
+
+For the existing browser game, implement an advanced architecture using suitable technologies:
+
+- Three.js or Babylon.js
+- WebGPU rendering where supported
+- WebGL fallback
+- TypeScript
+- Vite
+- Rapier physics or equivalent
+- GLTF/GLB skeletal character models
+- KTX2 compressed textures
+- Meshopt or Draco geometry compression
+- Advanced PBR shader pipeline
+- HDR environment maps
+- Web Audio API
+- Spatial audio
+- Animation blending
+- GPU instancing
+- Scene streaming
+- Post-processing pipeline
+
+Maintain a playable browser version and the existing website deployment.
+
+If the desired graphical fidelity substantially exceeds practical browser limitations, additionally develop a native Unreal Engine 5 or equivalent version.
+
+The native version may use Nanite, Lumen, Niagara, Chaos Physics, cinematic sequencing and other supported advanced features.
+
+Do not silently abandon the browser version.
+
+Do not use static cinematic videos as a substitute for actual rendered gameplay.
+
+---
+
+## 4. PROFESSIONAL 3D ASSET GENERATION PIPELINE
+
+Use available tools, plugins and appropriately licensed asset libraries.
+
+Preferred tools:
+
+- Codex
+- Blender
+- Meshy 3D
+- Fab
+- Poly Haven
+- ambientCG
+- Mixamo
+- Unreal Engine
+- Other authorized 3D generation and animation tools
+
+Generate or acquire actual detailed 3D models rather than assembling primitive geometries.
+
+Use Meshy 3D and Blender to create original models for:
+
+- Main playable warrior
+- Supporting characters
+- Knights
+- Monsters
+- Giant bosses
+- Medieval swords
+- Shields
+- Armor
+- Castles
+- Statues
+- Ruins
+- Forest vegetation
+- Rocks
+- Ancient machinery
+- Destroyed ships
+- Environmental props
+
+For every important model:
+
+- Create a detailed visual concept.
+- Generate or acquire the 3D geometry.
+- Inspect anatomy and proportions.
+- Correct topology.
+- Apply realistic PBR materials.
+- Configure UV mapping.
+- Create collision meshes.
+- Add skeletal rigs where needed.
+- Retarget appropriate animations.
+- Create LODs.
+- Export optimized game-ready assets.
+- Integrate and inspect the model during actual gameplay.
+
+Reject low-quality generated models and improve or replace them.
+
+Maintain an asset license manifest.
+
+---
+
+## 5. EXTREME PHOTOREALISTIC VISUAL REQUIREMENTS
+
+Implement a modern physically based rendering pipeline.
+
+Required graphical capabilities:
+
+- Realistic global or approximated indirect illumination
+- High-quality dynamic shadows
+- Contact shadows
+- Ambient occlusion
+- HDR lighting
+- Physically based materials
+- Realistic reflections
+- Atmospheric scattering
+- Volumetric fog
+- Volumetric light shafts
+- Cinematic tone mapping
+- Natural exposure
+- High-quality anti-aliasing
+- Depth of field during cinematics
+- Realistic water
+- Wind-driven vegetation
+- Dynamic weather
+- Realistic particles
+- Detailed surface materials
+
+Use detailed 2K–4K textures for important assets when performance and memory budgets permit.
+
+Materials must contain appropriate base color, normal, roughness, metallic, ambient occlusion and height maps.
+
+Avoid:
+
+- Cartoon graphics
+- Plastic-looking materials
+- Artificial neon illumination
+- Excessive bloom
+- Flat terrain
+- Primitive characters
+- Cube-shaped buildings
+- Cylinder trees
+- Floating characters
+- Repeated identical vegetation
+- Darkness used to conceal inadequate assets
+
+The game must remain visually impressive during ordinary third-person gameplay, not just cinematic camera shots.
+
+---
+
+## 6. ORIGINAL CINEMATIC STORY
+
+**Game title:** ASHEN REALM — The Last Sovereign
+
+**Tagline:** When the light dies, the forgotten shall rise.
+
+Develop a complete original dark fantasy story.
+
+### World background
+
+A thousand years ago, the kingdom of Aethoria was protected by an ancient source of power called the Eternal Flame.
+
+The kingdom's ruler attempted to become immortal by corrupting the flame.
+
+The ritual failed.
+
+The world fractured into separate cursed kingdoms. Once-noble guardians became monstrous creatures, the dead returned and the surviving inhabitants disappeared into darkness.
+
+Centuries later, a forgotten warrior awakens beneath the ruins of the kingdom.
+
+The warrior discovers that his own soul is connected to the fallen sovereign.
+
+To restore the realm, he must defeat the corrupted guardians, recover their ancient seals and confront the king who caused the destruction.
+
+### Main characters
+
+**The Ashen Wanderer**
+
+The playable protagonist. A mysterious fallen knight with forgotten memories, realistic armor, emotional depth and an evolving identity.
+
+**Lyra — Keeper of the Flame**
+
+A mysterious female guide who understands the ancient curse and helps the player uncover the truth.
+
+**The Forgotten Blacksmith**
+
+An elderly survivor who upgrades weapons and reveals the history of the kingdom.
+
+**The Last Sovereign**
+
+The fallen immortal king. A tragic antagonist who sacrificed the kingdom in an attempt to prevent death.
+
+Develop meaningful character interactions, emotional moments, discoveries, betrayals and story progression.
+
+Do not make the story a collection of static text boxes.
+
+Integrate it directly into playable environments, conversations, quests and cinematics.
+
+---
+
+## 7. CINEMATIC OPENING SEQUENCE
+
+Create a professionally directed 45–90 second opening cinematic.
+
+### Scene 1 — The fallen kingdom
+
+Show a vast ruined medieval kingdom surrounded by mountains, storms and atmospheric fog.
+
+The camera slowly travels across the destroyed castle.
+
+Play distant thunder, wind, bells and a subtle orchestral soundtrack.
+
+Deep narrator voice:
+
+"There was a time when kings commanded the heavens, and men believed that death could be conquered."
+
+### Scene 2 — The ancient catastrophe
+
+Show the Eternal Flame, ancient warriors, collapsing structures and the corrupted sovereign.
+
+Narrator:
+
+"But when the sovereign reached beyond mortality, the flame consumed everything he swore to protect."
+
+Use cinematic lighting, animated particles and slow dramatic transitions.
+
+### Scene 3 — The forgotten warrior
+
+Show the main character awakening in an ancient stone chamber.
+
+Detailed close-up of the armor, hand, face and weapon.
+
+Narrator:
+
+"Now, from the ashes of a forgotten age, one soul rises to challenge the darkness."
+
+### Scene 4 — Enter gameplay
+
+Lyra speaks from the shadows:
+
+"Rise, wanderer. The kingdom remembers what you have forgotten."
+
+The camera transitions smoothly from the cinematic perspective to the controllable third-person player camera.
+
+Display the title:
+
+**ASHEN REALM — THE LAST SOVEREIGN**
+
+Return full control to the player without unnecessary loading interruptions.
+
+Use actual in-engine cinematics wherever possible.
+
+Provide subtitles and a skip option.
+
+---
+
+## 8. COMPLETE STORY-BASED CAMPAIGN
+
+Create interconnected playable chapters.
+
+### Chapter I — Awakening of the Ashen
+
+Environment:
+
+- Ancient underground crypt
+- Broken statues
+- Candlelight
+- Volumetric fog
+- Detailed medieval ruins
+- Distant castle
+
+Introduce movement, exploration, combat and the first guardian.
+
+Story objective: discover the ancient curse and locate Lyra.
+
+### Chapter II — The Infernal Forge
+
+Environment:
+
+- Gigantic volcanic fortress
+- Flowing lava
+- Molten metal
+- Blackened architecture
+- Animated machinery
+- Heavy smoke
+- Flying embers
+- Realistic heat distortion
+
+Boss: The Iron Colossus.
+
+Boss dialogue:
+
+"Another soul comes seeking salvation. The forge shall claim you, as it claimed all others."
+
+Music: deep industrial percussion, dark strings and powerful choir.
+
+Defeating the boss unlocks an ancient flame seal.
+
+### Chapter III — The Whispering Forest
+
+Environment:
+
+- Photorealistic dense forest
+- Ancient trees
+- Moving vegetation
+- Moss-covered ruins
+- Waterfalls
+- Natural sunlight
+- Forest fog
+- Hidden temples
+
+Boss: The Hollow Forest King.
+
+Boss dialogue:
+
+"These roots remember every oath your kind has broken."
+
+Music: haunting vocals, subtle strings, forest ambience and cinematic tension.
+
+Reveal the history of the corrupted kingdom.
+
+### Chapter IV — The Frozen Kingdom
+
+Environment:
+
+- Snow-covered mountains
+- Ancient frozen castle
+- Snowstorms
+- Frozen waterfalls
+- Realistic ice
+- Mountain fog
+- Ice caves
+- Dynamic snowfall
+
+Boss: The Frozen Titan.
+
+Boss dialogue:
+
+"Even eternity could not silence the pain of this kingdom."
+
+Music: atmospheric choir, deep brass and slow cinematic percussion.
+
+Reveal the protagonist's forgotten connection to the sovereign.
+
+### Chapter V — The Abyssal Coast
+
+Environment:
+
+- Vast stormy ocean
+- Dynamic waves
+- Destroyed ships
+- Coastal cliffs
+- Ancient fortress
+- Rain
+- Lightning
+- Water spray
+- Realistic reflections
+
+Boss: The Abyssal Leviathan.
+
+Boss dialogue:
+
+"The sea has swallowed kingdoms greater than yours."
+
+Music: rising orchestral tension, deep bass, thunder and massive environmental sound effects.
+
+Unlock the final passage to the sovereign's throne.
+
+### Final Chapter — The Last Sovereign
+
+Create a gigantic cinematic final arena inside a ruined royal cathedral.
+
+Include:
+
+- Huge ancient pillars
+- Broken throne
+- Floating embers
+- Dramatic storm
+- Dynamic lighting
+- Environmental destruction effects
+- Multiple boss phases
+- Emotional final dialogue
+
+The sovereign reveals that the protagonist was once his most trusted knight.
+
+Final boss dialogue:
+
+"You return at last. Tell me, old friend — was our kingdom worth saving?"
+
+Create an emotional confrontation with cinematic orchestral music and a powerful concluding sequence.
+
+---
+
+## 9. REALISTIC VOICE ACTING SYSTEM
+
+Voice acting is mandatory.
+
+Do not use robotic, emotionless browser text-to-speech as the final production audio.
+
+Create original professional-quality character voices using authorized voice actors or supported AI voice generation services.
+
+Use ElevenLabs or an equivalent available voice-generation service if authorized.
+
+Voice direction:
+
+**Narrator**
+
+- Deep male baritone
+- Mature and cinematic
+- Slow, controlled delivery
+- Mysterious dark fantasy atmosphere
+- Natural breathing and dramatic pauses
+
+**Ashen Wanderer**
+
+- Mature warrior voice
+- Restrained and emotionally grounded
+- Natural reactions during combat
+- Exhaustion, breathing and effort sounds
+
+**Lyra**
+
+- Calm female voice
+- Mysterious and compassionate
+- Emotionally expressive
+- Soft but confident delivery
+
+**Blacksmith**
+
+- Elderly, rugged male voice
+- Deep and textured
+- Natural conversational tone
+
+**Iron Colossus**
+
+- Deep resonant voice
+- Metallic undertones
+- Heavy and intimidating
+
+**Hollow Forest King**
+
+- Ancient and whispering voice
+- Layered supernatural resonance
+
+**Frozen Titan**
+
+- Massive, slow and powerful voice
+- Atmospheric echo
+
+**Abyssal Leviathan**
+
+- Deep supernatural voice
+- Oceanic resonance and distant reverberation
+
+**Last Sovereign**
+
+- Regal, tragic, authoritative male voice
+- Emotional delivery
+- Intimidating without sounding artificially robotic
+
+Generate actual audio files for all important dialogue.
+
+Do not simply create written scripts without producing and integrating the sound assets.
+
+Do not clone the YouTube creator's voice or another identifiable person's voice without authorization.
+
+Use comparable cinematic performance qualities through original voices.
+
+---
+
+## 10. ADVANCED DIALOGUE ENGINE
+
+Create an event-driven dialogue system.
+
+Trigger dialogue during:
+
+- Opening cinematic
+- Entering new locations
+- Discovering ancient objects
+- Meeting NPCs
+- Receiving quests
+- Approaching bosses
+- Boss phase transitions
+- Important combat moments
+- Defeating bosses
+- Player death where appropriate
+- Final story sequences
+
+Implement:
+
+- Subtitle synchronization
+- Speaker identification
+- Dialogue queues
+- Dialogue history
+- Priority-based interruption
+- Audio crossfading
+- Lip synchronization where feasible
+- Facial expressions
+- Character head movement
+- Conversation camera angles
+- Cinematic pauses
+- Optional dialogue choices
+- English voice acting
+- Optional Hindi voice pack and subtitles
+
+Prevent repeated dialogue during ordinary exploration and checkpoint respawns.
+
+---
+
+## 11. AAA BACKGROUND MUSIC SYSTEM
+
+Create original or appropriately licensed cinematic music.
+
+The music must feel like a professionally produced dark fantasy game soundtrack.
+
+Create separate tracks for:
+
+1. Main menu theme
+2. Opening cinematic
+3. Forgotten Kingdom exploration
+4. Infernal Forge ambience
+5. Whispering Forest exploration
+6. Frozen Kingdom exploration
+7. Abyssal Coast ambience
+8. Normal combat
+9. Elite enemy encounters
+10. Iron Colossus boss fight
+11. Forest King boss fight
+12. Frozen Titan boss fight
+13. Abyssal Leviathan boss fight
+14. Final Sovereign battle
+15. Victory sequence
+16. Emotional ending
+17. End credits
+
+Use musical elements such as:
+
+- Cinematic strings
+- Deep orchestral brass
+- Atmospheric choir
+- War drums
+- Cello
+- Dark ambient textures
+- Medieval-inspired instruments
+- Subtle piano
+- Rising orchestral crescendos
+
+Implement adaptive music layers.
+
+Exploration should use calm atmospheric music.
+
+When enemies detect the player, tension layers should fade in.
+
+Combat should introduce stronger percussion.
+
+Boss fights should dynamically change music intensity during phase transitions.
+
+When a boss is defeated, music should resolve naturally.
+
+Avoid abrupt track switching and short repetitive music loops.
+
+Do not copy commercial game soundtracks or the YouTube video's original music without permission.
+
+---
+
+## 12. REALISTIC 3D SOUND EFFECTS
+
+Implement spatial positional audio.
+
+Create high-quality sound assets for:
+
+**Character sounds**
+
+- Breathing
+- Sprinting
+- Jumping
+- Landing
+- Armor movement
+- Cloth movement
+- Weapon drawing
+- Combat exertion
+- Damage reactions
+
+**Combat sounds**
+
+- Sword swings
+- Metallic weapon impacts
+- Shield blocks
+- Parry impacts
+- Magical attacks
+- Heavy ground impacts
+- Monster footsteps
+- Boss roars
+- Environmental destruction
+
+**Environmental sounds**
+
+- Forest wind
+- Birds
+- Insects
+- Waterfalls
+- Streams
+- Ocean waves
+- Rain
+- Thunder
+- Lava bubbling
+- Forge machinery
+- Burning wood
+- Snowstorms
+- Cave echoes
+- Distant bells
+
+Footstep sounds must change based on terrain:
+
+- Grass
+- Mud
+- Stone
+- Wood
+- Snow
+- Sand
+- Metal
+- Shallow water
+
+Use multiple randomized variations to prevent repetition.
+
+Implement distance attenuation, reverb zones, audio occlusion, directional audio and environmental acoustics where supported.
+
+Create separate audio buses for dialogue, music, ambience, UI and combat.
+
+Dialogue must remain understandable during loud combat.
+
+Implement browser audio initialization correctly after user interaction.
+
+---
+
+## 13. ULTRA-REALISTIC MAIN CHARACTER
+
+Reconstruct the protagonist using a detailed skeletal 3D model.
+
+Required visual characteristics:
+
+- Natural human anatomy
+- Realistic body proportions
+- Detailed face
+- Realistic skin
+- Cinematic medieval armor
+- Metallic reflections
+- Leather straps
+- Detailed boots
+- Fabric layers
+- Surface scratches
+- Weathering
+- Realistic hair
+- Physically believable cape movement
+- Detailed weapons and equipment
+
+Use accurate PBR materials.
+
+The character must remain convincing in close-ups and during normal gameplay.
+
+Armor and weapons must respond naturally to lighting.
+
+Do not use primitives as the final character.
+
+---
+
+## 14. ADVANCED ANIMATIONS AND PHYSICS
+
+Implement professional animations for:
+
+- Idle breathing
+- Walking
+- Running
+- Sprinting
+- Turning
+- Jumping
+- Landing
+- Dodge rolling
+- Sword combat
+- Blocking
+- Parrying
+- Heavy attacks
+- Combo attacks
+- Healing
+- Spell casting
+- Hit reactions
+- Staggering
+- Death
+
+Use animation blending, inverse kinematics, root motion where appropriate and foot placement.
+
+Implement realistic physics for cloth, capes, debris and environmental objects where practical.
+
+Remove foot sliding, animation snapping, clipping, unnatural movement and floating weapons.
+
+Synchronize sound effects with actual animation events.
+
+---
+
+## 15. PROFESSIONAL SOULS-LIKE COMBAT
+
+Develop responsive, skill-based third-person combat.
+
+Include:
+
+- Light attacks
+- Heavy attacks
+- Weapon combos
+- Dodge rolling
+- Blocking
+- Parrying
+- Counterattacks
+- Stamina consumption
+- Enemy lock-on
+- Hit reactions
+- Stagger mechanics
+- Critical attacks
+- Magic abilities
+- Weapon switching
+- Enemy health
+- Player health
+- Boss health bars
+- Checkpoints
+- Respawn mechanics
+
+Use animation-driven hit detection and responsive controls.
+
+Add cinematic combat effects:
+
+- Sparks
+- Weapon trails
+- Dust displacement
+- Shockwaves
+- Magical particles
+- Ground impact effects
+- Dynamic lighting
+- Controlled camera shake
+- Hit-stop
+- Debris
+
+Combat should feel powerful and satisfying rather than repetitive or robotic.
+
+---
+
+## 16. CINEMATIC BOSS INTRODUCTIONS
+
+Every major boss must have a unique real-time cinematic introduction.
+
+Required sequence:
+
+1. Player approaches the boss arena.
+2. Environmental ambience changes.
+3. Camera reveals the boss.
+4. Boss performs a unique entrance animation.
+5. Boss delivers spoken dialogue.
+6. Boss name appears on screen.
+7. Orchestral music begins.
+8. Camera returns smoothly to normal gameplay.
+9. Boss battle starts.
+
+Include multiple combat phases, unique animations, sound effects, attack patterns and defeat sequences.
+
+Bosses must use actual detailed 3D models, not scaled-up versions of basic enemies.
+
+Make every boss visually and mechanically distinct.
+
+---
+
+## 17. PREMIUM CINEMATIC USER INTERFACE
+
+Redesign the complete interface.
+
+Main menu:
+
+- Animated realistic 3D background
+- Cinematic camera movement
+- Character preview
+- Dark fantasy typography
+- Atmospheric particles
+- Background music
+
+Menu options:
+
+- New Game
+- Continue
+- Load Game
+- Character
+- Settings
+- Controls
+- Credits
+
+In-game interface:
+
+- Health
+- Stamina
+- Magic
+- Equipment
+- Consumables
+- Interaction prompts
+- Quest objectives
+- Boss health bar
+- Subtitles
+- Inventory
+
+Avoid excessive UI elements covering the environment.
+
+All menu buttons must function.
+
+Add smooth transitions, subtle interface sound effects and adjustable accessibility options.
+
+---
+
+## 18. USE MY LAPTOP GPU AND AVAILABLE TOOLS
+
+Inspect the actual execution environment.
+
+Where authorized local access exists, detect:
+
+- Dedicated GPU
+- VRAM
+- CPU
+- RAM
+- Graphics drivers
+- Supported APIs
+- Available storage
+
+Use the dedicated GPU for real-time graphics, supported Blender rendering, asset processing and gameplay testing.
+
+Support RTX 3050-class gaming laptops through configurable quality presets.
+
+Provide:
+
+- Low
+- Medium
+- High
+- Ultra
+- Cinematic
+
+Optimize GPU and CPU usage through:
+
+- GPU instancing
+- LODs
+- Texture compression
+- Texture streaming
+- Asset streaming
+- Frustum culling
+- Occlusion culling
+- Dynamic resolution
+- Shader optimization
+- Object pooling
+- Animation optimization
+
+Target stable 1080p gameplay with 30–60 FPS depending on actual hardware capability.
+
+Never claim access to the user's physical GPU unless the development environment genuinely provides it.
+
+Do not fabricate benchmarks.
+
+---
+
+## 19. MANDATORY VISUAL COMPARISON AND REPAIR LOOP
+
+This is the most important requirement.
+
+The previous game versions failed because visual quality was not adequately validated.
+
+For each region:
+
+1. Launch the actual playable game.
+2. Capture a 1920×1080 gameplay screenshot.
+3. Compare it against the provided visual reference.
+4. Identify differences in geometry, lighting, textures, characters, environmental density and composition.
+5. Identify the weakest graphical elements.
+6. Improve or replace those elements.
+7. Capture another actual screenshot.
+8. Repeat until the largest achievable visual differences are resolved.
+
+Compare:
+
+- Character realism
+- Armor quality
+- Weapon detail
+- Environment detail
+- Natural lighting
+- Shadow realism
+- Atmospheric depth
+- Vegetation quality
+- Water quality
+- Animation quality
+- Boss quality
+- Cinematic composition
+
+Create before-and-after comparisons.
+
+Do not use generated concept art, stock images, screenshots from other games or prerecorded cinematic footage as evidence of implemented gameplay.
+
+Only screenshots from the running game are accepted.
+
+---
+
+## 20. QUALITY ACCEPTANCE SCORECARD
+
+Evaluate the game using the following internal quality rubric:
+
+| Category | Maximum score |
+|---|---:|
+| Environment realism | 20 |
+| Character and boss realism | 15 |
+| Lighting and materials | 15 |
+| Animation and combat | 15 |
+| Story and cinematics | 10 |
+| Voice acting | 10 |
+| Music and sound design | 10 |
+| Performance and UI | 5 |
+| Total | 100 |
+
+Target 90/100 on this internal rubric.
+
+This is a development target, not an independently certified AAA rating.
+
+Provide actual gameplay evidence for each score.
+
+If the game fails the visual acceptance criteria, prioritize correcting the visual problems instead of adding more incomplete maps.
+
+---
+
+## 21. TESTING AND AUTOMATED VALIDATION
+
+Perform real browser and native-build testing wherever applicable.
+
+Verify:
+
+- Game launches correctly.
+- All assets load.
+- No missing textures.
+- No broken character models.
+- Movement functions correctly.
+- Animations blend correctly.
+- Camera movement is stable.
+- Combat is responsive.
+- Enemies behave correctly.
+- Boss encounters are playable.
+- Story progresses correctly.
+- Cinematics trigger correctly.
+- Character voices play.
+- Subtitles synchronize.
+- Background music changes appropriately.
+- Spatial sound works.
+- Audio settings work.
+- Save and load functions correctly.
+- No major frame-time spikes.
+- No game-breaking console errors.
+
+Capture actual screenshots, audio playback evidence and gameplay recordings.
+
+Record measured FPS, frame time, memory usage, asset sizes and loading performance.
+
+Fix discovered problems before declaring completion.
+
+---
+
+## 22. GITHUB AND VERCEL DEPLOYMENT
+
+Work on the existing authorized project.
+
+- Inspect the current repository.
+- Preserve functional existing gameplay.
+- Create a backup or dedicated development branch.
+- Implement changes incrementally.
+- Organize source code professionally.
+- Store large assets using suitable asset hosting or Git LFS.
+- Never expose secret API keys.
+- Run production builds.
+- Test the production output.
+- Commit verified changes.
+- Push to the authorized GitHub repository.
+- Deploy the upgraded browser version to Vercel if deployment access is available and authorized.
+- Verify the live production deployment.
+
+Use compressed and streamed assets to avoid excessive initial website loading times.
+
+Keep the existing website URL functional.
+
+---
+
+## 23. DEVELOPMENT PRIORITY ORDER
+
+Phase 1: Inspect existing project and reference material.
+
+Phase 2: Reconstruct rendering architecture and asset pipeline.
+
+Phase 3: Build one exceptionally realistic playable environment.
+
+Phase 4: Integrate a realistic character and advanced animations.
+
+Phase 5: Create one polished cinematic boss fight.
+
+Phase 6: Implement opening story cinematic and actual voice acting.
+
+Phase 7: Implement adaptive orchestral music and spatial sound.
+
+Phase 8: Validate screenshots against the reference images.
+
+Phase 9: Expand the validated visual pipeline to all remaining biomes.
+
+Phase 10: Integrate the complete story campaign.
+
+Phase 11: Optimize performance and fix bugs.
+
+Phase 12: Deploy and validate the upgraded game.
+
+Do not create five visually mediocre environments before proving that one environment meets the desired graphical direction.
+
+---
+
+## 24. FINAL DELIVERABLES
+
+Provide:
+
+- Upgraded playable website
+- Complete source repository
+- Original and licensed 3D assets
+- Realistic characters
+- All implemented environments
+- Working boss battles
+- Complete implemented story campaign
+- Opening cinematic
+- Boss cinematics
+- Actual character voice audio files
+- Narrator audio files
+- Background soundtrack
+- Spatial sound effects
+- Gameplay screenshots
+- Actual gameplay recordings
+- Before-and-after visual comparisons
+- Performance benchmarks
+- Testing report
+- Asset license manifest
+- Optional native Windows build
+
+Clearly identify incomplete or blocked features.
+
+---
+
+# FINAL EXECUTION COMMAND
+
+START ACTUAL DEVELOPMENT NOW.
+
+Do not respond with another development plan.
+
+Do not create another low-quality prototype.
+
+Do not make minor CSS changes and call them AAA graphics.
+
+Do not use primitive characters or environments as final assets.
+
+Do not produce only a written storyline.
+
+Generate and integrate actual character voices.
+
+Generate or acquire actual cinematic music.
+
+Implement realistic positional sound effects.
+
+Create real cinematic sequences.
+
+Create realistic 3D environments and character models.
+
+Use authorized tools, plugins, available GPU resources and asset libraries.
+
+Use persistent execution or specialized development agents if genuinely supported by the available environment.
+
+Inspect, implement, run, capture, compare, improve and test.
+
+Continue through meaningful milestones within actual execution and resource limits.
+
+Do not purchase assets or paid services without explicit authorization.
+
+The game must look, sound and feel like an immersive modern dark fantasy AAA-style production.
+
+The provided YouTube video and visual reference images are the primary quality benchmarks.
+
+Visual quality, cinematic storytelling, voice acting, music, gameplay and stability are equally mandatory.
+
+Do not claim completion until the playable build has been tested and its actual visual and audio quality demonstrated.
+
+BEGIN IMPLEMENTATION NOW.

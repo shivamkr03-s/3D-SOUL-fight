@@ -1497,3 +1497,324 @@ export function buildBrokenPillar(textures: GameTextureSet, tint: string, height
   g.add(top);
   return g;
 }
+
+/** Ethereal spectral guide — Lyra, Keeper of the Flame (inspired by Opening Cinematic reference) */
+export function buildLyraSpirit(textures: GameTextureSet): THREE.Group {
+  const g = new THREE.Group();
+  const spectralMat = new THREE.MeshStandardMaterial({
+    color: '#c8e4ff',
+    emissive: new THREE.Color('#78b4f0'),
+    emissiveIntensity: 0.95,
+    transparent: true,
+    opacity: 0.82,
+    roughness: 0.35,
+    metalness: 0.05,
+    side: THREE.DoubleSide,
+  });
+  const hoodMat = new THREE.MeshStandardMaterial({
+    color: '#9dbbd8',
+    map: textures.clothMap,
+    emissive: new THREE.Color('#4d83be'),
+    emissiveIntensity: 0.65,
+    transparent: true,
+    opacity: 0.88,
+    roughness: 0.78,
+    side: THREE.DoubleSide,
+  });
+
+  // Flowing skirt/robe via LatheGeometry
+  const robePts = [
+    new THREE.Vector2(0.46, 0.0),
+    new THREE.Vector2(0.36, 0.45),
+    new THREE.Vector2(0.24, 0.95),
+    new THREE.Vector2(0.22, 1.25),
+    new THREE.Vector2(0.29, 1.48),
+    new THREE.Vector2(0.12, 1.56),
+  ];
+  const robe = new THREE.Mesh(new THREE.LatheGeometry(robePts, 18), robeMatHelper(hoodMat));
+  robe.position.y = 0.04;
+  g.add(robe);
+
+  // Draped mantle over shoulders
+  const mantle = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.16, 0.36, 0.55, 16, 1, true),
+    spectralMat
+  );
+  mantle.position.y = 1.32;
+  g.add(mantle);
+
+  // Head & sculpted cloak hood
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.15, 14, 12), spectralMat);
+  head.position.set(0, 1.66, 0.02);
+  g.add(head);
+
+  const hood = new THREE.Mesh(
+    new THREE.SphereGeometry(0.21, 14, 12, 0, Math.PI * 2, 0, Math.PI * 0.68),
+    hoodMat
+  );
+  hood.position.set(0, 1.68, -0.02);
+  hood.rotation.x = -0.35;
+  g.add(hood);
+
+  // Floating ember-flame lantern in her outstretched hand
+  const flameOrb = new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.09, 1),
+    new THREE.MeshBasicMaterial({ color: '#e6f4ff' })
+  );
+  flameOrb.position.set(0.34, 1.18, 0.24);
+  flameOrb.name = 'lyra_orb';
+  g.add(flameOrb);
+
+  const glow = new THREE.PointLight('#7ec0ff', 4.2, 10, 1.8);
+  glow.position.set(0, 1.5, 0.2);
+  g.add(glow);
+
+  // Soft ground mist ring
+  const aura = new THREE.Mesh(
+    new THREE.CircleGeometry(0.95, 24),
+    new THREE.MeshBasicMaterial({
+      map: textures.softGlow,
+      color: '#88c8ff',
+      transparent: true,
+      opacity: 0.42,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    })
+  );
+  aura.rotation.x = -Math.PI / 2;
+  aura.position.y = 0.04;
+  g.add(aura);
+  return g;
+}
+
+function robeMatHelper(mat: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial {
+  return mat;
+}
+
+/** Rugged elder NPC — The Forgotten Blacksmith beside his anvil */
+export function buildForgottenBlacksmith(textures: GameTextureSet): THREE.Group {
+  const g = new THREE.Group();
+  const skinMat = new THREE.MeshStandardMaterial({ color: '#9c7d66', roughness: 0.78, metalness: 0.02 });
+  const tunicMat = new THREE.MeshStandardMaterial({
+    color: '#4e3c32',
+    map: textures.clothMap,
+    roughness: 0.9,
+    side: THREE.DoubleSide,
+  });
+  const apronMat = new THREE.MeshStandardMaterial({ color: '#382a22', roughness: 0.85, metalness: 0.1 });
+  const ironMat = makeArmorMat(textures, '#5c5957', 0.85, 0.45);
+  const beardMat = new THREE.MeshStandardMaterial({ color: '#b8b2a8', roughness: 0.92 });
+
+  // Torso
+  const torsoPts = [
+    new THREE.Vector2(0.28, 0),
+    new THREE.Vector2(0.26, 0.48),
+    new THREE.Vector2(0.32, 0.86),
+    new THREE.Vector2(0.16, 1.02),
+  ];
+  const torso = new THREE.Mesh(new THREE.LatheGeometry(torsoPts, 14), tunicMat);
+  torso.position.y = 0.52;
+  torso.castShadow = true;
+  g.add(torso);
+
+  // Heavy leather smith apron
+  const apron = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.92, 0.08), apronMat);
+  apron.position.set(0, 0.76, 0.22);
+  g.add(apron);
+
+  // Boots/legs
+  [-0.14, 0.14].forEach((lx) => {
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 0.58, 10), apronMat);
+    leg.position.set(lx, 0.29, 0);
+    leg.castShadow = true;
+    g.add(leg);
+  });
+
+  // Head & weathered gray beard
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.16, 12, 10), skinMat);
+  head.position.set(0, 1.62, 0.02);
+  head.castShadow = true;
+  g.add(head);
+
+  const beard = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.24, 10), beardMat);
+  beard.rotation.x = Math.PI;
+  beard.position.set(0, 1.48, 0.09);
+  g.add(beard);
+
+  // Holding smithing hammer
+  const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.075, 0.58, 8), skinMat);
+  arm.position.set(0.32, 1.12, 0.12);
+  arm.rotation.set(-0.7, 0, -0.25);
+  g.add(arm);
+  const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.025, 0.52, 6), apronMat);
+  handle.position.set(0.36, 0.94, 0.36);
+  handle.rotation.x = 1.15;
+  g.add(handle);
+  const hammerHead = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 0.22), ironMat);
+  hammerHead.position.set(0.36, 0.85, 0.58);
+  g.add(hammerHead);
+
+  // Anvil resting right beside him
+  const anvilBase = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.38, 0.38), makeGothicStoneMat(textures, '#524b45'));
+  anvilBase.position.set(0.52, 0.19, 0.65);
+  g.add(anvilBase);
+  const anvilTop = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.22, 0.28), ironMat);
+  anvilTop.position.set(0.52, 0.49, 0.65);
+  g.add(anvilTop);
+  const anvilHorn = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.32, 8), ironMat);
+  anvilHorn.rotation.z = -Math.PI / 2;
+  anvilHorn.position.set(1.0, 0.5, 0.65);
+  g.add(anvilHorn);
+
+  g.add(makeContactShadow(textures, 1.25));
+  return g;
+}
+
+/** Towering carved obsidian gothic throne flanked by giant braziers (Final Confrontation reference) */
+export function buildObsidianThrone(textures: GameTextureSet): {
+  group: THREE.Group;
+  flameMats: THREE.ShaderMaterial[];
+} {
+  const group = new THREE.Group();
+  const obsidianMat = new THREE.MeshStandardMaterial({
+    color: '#2c2930',
+    map: textures.gothicWallMap,
+    normalMap: textures.gothicWallNormal,
+    normalScale: new THREE.Vector2(1.2, 1.2),
+    metalness: 0.38,
+    roughness: 0.52,
+    envMapIntensity: 0.55,
+  });
+  const goldTrim = makeTrimMat(textures, '#c99f52');
+
+  // Stepped dais
+  const dais1 = new THREE.Mesh(new THREE.BoxGeometry(10.5, 0.55, 7.5), obsidianMat);
+  dais1.position.y = 0.275;
+  dais1.receiveShadow = true;
+  group.add(dais1);
+
+  const dais2 = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.5, 5.2), obsidianMat);
+  dais2.position.y = 0.8;
+  dais2.receiveShadow = true;
+  group.add(dais2);
+
+  // Carved seat & armrests
+  const seat = new THREE.Mesh(new THREE.BoxGeometry(2.8, 1.25, 2.2), obsidianMat);
+  seat.position.set(0, 1.65, -0.5);
+  seat.castShadow = true;
+  group.add(seat);
+
+  [-1.32, 1.32].forEach((ax) => {
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.45, 2.1, 2.4), obsidianMat);
+    arm.position.set(ax, 2.05, -0.35);
+    arm.castShadow = true;
+    group.add(arm);
+    const fin = new THREE.Mesh(new THREE.OctahedronGeometry(0.24, 0), goldTrim);
+    fin.position.set(ax, 3.2, 0.7);
+    group.add(fin);
+  });
+
+  // High gothic pointed backrest spire cluster
+  const back = new THREE.Mesh(new THREE.BoxGeometry(3.4, 7.8, 0.85), obsidianMat);
+  back.position.set(0, 4.9, -1.55);
+  back.castShadow = true;
+  group.add(back);
+
+  [-1.4, -0.7, 0, 0.7, 1.4].forEach((sx, idx) => {
+    const h = idx === 2 ? 4.4 : idx === 1 || idx === 3 ? 3.2 : 2.1;
+    const spire = new THREE.Mesh(new THREE.ConeGeometry(0.38, h, 4), idx === 2 ? goldTrim : obsidianMat);
+    spire.position.set(sx, 8.8 + h * 0.5, -1.55);
+    spire.castShadow = true;
+    group.add(spire);
+  });
+
+  // Twin colossal flanking fire braziers
+  const flameMats: THREE.ShaderMaterial[] = [];
+  [-4.4, 4.4].forEach((bx) => {
+    const b = buildBrazier(textures, '#ff681e');
+    b.group.scale.setScalar(1.65);
+    b.group.position.set(bx, 0.5, -0.6);
+    group.add(b.group);
+    flameMats.push(b.flameMat);
+  });
+
+  return { group, flameMats };
+}
+
+/** Broken wooden medieval galley wreck for Abyssal Coast (Ocean Boss reference) */
+export function buildShipwreck(textures: GameTextureSet): THREE.Group {
+  const g = new THREE.Group();
+  const woodMat = new THREE.MeshStandardMaterial({
+    color: '#3c3027',
+    map: textures.barkMap,
+    normalMap: textures.barkNormal,
+    roughness: 0.92,
+    metalness: 0.04,
+  });
+  const hullShape = new THREE.Shape();
+  hullShape.moveTo(-2.6, 0);
+  hullShape.lineTo(2.6, 0);
+  hullShape.quadraticCurveTo(3.2, 2.8, 2.2, 4.2);
+  hullShape.lineTo(-2.2, 4.2);
+  hullShape.quadraticCurveTo(-3.2, 2.8, -2.6, 0);
+  const hullGeo = new THREE.ExtrudeGeometry(hullShape, { depth: 17, bevelEnabled: true, bevelSize: 0.15, bevelThickness: 0.15 });
+  hullGeo.center();
+  const hull = new THREE.Mesh(hullGeo, woodMat);
+  hull.castShadow = true;
+  g.add(hull);
+
+  // Broken main mast & yardarm
+  const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.34, 16, 10), woodMat);
+  mast.position.set(0, 7.6, -1.2);
+  mast.rotation.z = -0.22;
+  g.add(mast);
+
+  const yard = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 8.5, 8), woodMat);
+  yard.rotation.z = Math.PI / 2 - 0.32;
+  yard.position.set(0.6, 9.8, -0.8);
+  g.add(yard);
+
+  // Tattered hanging sail cloth
+  const sail = new THREE.Mesh(
+    new THREE.PlaneGeometry(6.8, 4.2),
+    new THREE.MeshStandardMaterial({ color: '#585c60', map: textures.clothMap, roughness: 0.94, side: THREE.DoubleSide })
+  );
+  sail.position.set(0.8, 7.9, -0.4);
+  sail.rotation.y = 0.25;
+  sail.rotation.z = -0.18;
+  g.add(sail);
+
+  return g;
+}
+
+/** Fallen knight memorial prop with planted sword & kite shield (Opening Cinematic reference) */
+export function buildFallenKnightRelic(textures: GameTextureSet): THREE.Group {
+  const g = new THREE.Group();
+  const steelMat = makeArmorMat(textures, '#5c626d', 0.85, 0.48);
+  const shieldMat = makeArmorMat(textures, '#3e4249', 0.72, 0.56);
+
+  // Leaning cuirass & helm
+  const helm = new THREE.Mesh(new THREE.SphereGeometry(0.18, 12, 10), steelMat);
+  helm.position.set(-0.35, 0.17, 0.15);
+  helm.rotation.z = 0.7;
+  g.add(helm);
+
+  // Planted longsword
+  const blade = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.35, 0.018), steelMat);
+  blade.position.set(0.12, 0.62, 0);
+  blade.rotation.z = 0.16;
+  g.add(blade);
+  const guard = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.045, 0.055), makeTrimMat(textures, '#a8874a'));
+  guard.position.set(0.22, 1.05, 0);
+  guard.rotation.z = 0.16;
+  g.add(guard);
+
+  // Weathered kite shield flat against stone
+  const shield = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.72, 0.06), shieldMat);
+  shield.rotation.set(-Math.PI * 0.42, 0.28, -0.15);
+  shield.position.set(0.45, 0.12, 0.35);
+  g.add(shield);
+
+  return g;
+}
+
