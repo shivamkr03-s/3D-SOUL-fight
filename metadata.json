@@ -1,0 +1,6 @@
+{
+  "name": "ASHEN REALM — The Last Sovereign",
+  "description": "A dark fantasy third-person 3D Souls-like action RPG featuring five interconnected biomes, skill-based melee and magic combat, five multi-phase bosses, modular equipment, and character progression.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
