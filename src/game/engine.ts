@@ -203,12 +203,12 @@ export class AshenGameEngine {
   private bannerTimer = 0;
   private bannerNonce = 0;
 
-  // Camera
+  // Camera — heroic third-person over-the-shoulder Souls framing
   private camYaw = 0; // 0 => behind player looking north (-Z)
-  private camPitch = 0.34;
-  private camDist = 7.4;
-  private camPosCurrent = new THREE.Vector3(0, 4.5, 36);
-  private camTargetCurrent = new THREE.Vector3(0, 1.5, 22);
+  private camPitch = 0.21;
+  private camDist = 6.2;
+  private camPosCurrent = new THREE.Vector3(0, 3.2, 34);
+  private camTargetCurrent = new THREE.Vector3(0, 1.9, 20);
   private lockedEnemyId: number | 'boss' | null = null;
   private titleOrbitAngle = 0.4;
   private isDraggingCamera = false;
@@ -264,7 +264,7 @@ export class AshenGameEngine {
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.12;
+    this.renderer.toneMappingExposure = 1.06;
     this.renderer.setSize(w, h);
     this.applyGraphicsTier();
     container.appendChild(this.renderer.domElement);
@@ -276,10 +276,10 @@ export class AshenGameEngine {
 
     this.scene = new THREE.Scene();
 
-    // Studio IBL via RoomEnvironment on every device so armor & blades gleam richly
+    // Studio IBL via RoomEnvironment on every device so weathered armor & blades catch realistic sheen
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    this.scene.environmentIntensity = 0.52;
+    this.scene.environmentIntensity = 0.44;
     pmrem.dispose();
 
     this.camera = new THREE.PerspectiveCamera(this.settings.fov, w / h, 0.25, 420);
@@ -1102,11 +1102,11 @@ export class AshenGameEngine {
   }
 
   private updateTitleCamera(dt: number): void {
-    this.titleOrbitAngle += dt * 0.16;
-    const cx = Math.sin(this.titleOrbitAngle) * 11.5;
-    const cz = 22 + Math.cos(this.titleOrbitAngle) * 10.5;
-    this.camera.position.set(cx, 4.4 + Math.sin(this.elapsed * 0.4) * 0.25, cz);
-    this.camera.lookAt(0, 2.3, 18);
+    this.titleOrbitAngle += dt * 0.14;
+    const cx = Math.sin(this.titleOrbitAngle) * 10.5;
+    const cz = 22 + Math.cos(this.titleOrbitAngle) * 9.5;
+    this.camera.position.set(cx, 3.8 + Math.sin(this.elapsed * 0.4) * 0.25, cz);
+    this.camera.lookAt(0, 3.2, 6);
   }
 
   private animatePlayerIdle(dt: number): void {
@@ -1390,7 +1390,7 @@ export class AshenGameEngine {
             this.pz = lunge.z;
           }
           slashMat.color.set(weapon.glowColor ?? '#ffdb99');
-          slashMat.opacity = isHeavy ? 0.72 : 0.48;
+          slashMat.opacity = isHeavy ? 0.56 : 0.36;
           this.slashArc.scale.setScalar(weapon.range / 2.8);
         } else {
           this.playerRig.rightArm.rotation.x = THREE.MathUtils.damp(this.playerRig.rightArm.rotation.x, -0.22, 10, dt);
@@ -2131,12 +2131,12 @@ export class AshenGameEngine {
     }
 
     const desiredTargetX = lockPos ? THREE.MathUtils.lerp(this.px, lockPos.x, 0.35) : this.px;
-    const desiredTargetY = lockPos ? THREE.MathUtils.lerp(1.65, lockPos.y, 0.35) : 1.75;
+    const desiredTargetY = lockPos ? THREE.MathUtils.lerp(1.85, lockPos.y, 0.35) : 2.15;
     const desiredTargetZ = lockPos ? THREE.MathUtils.lerp(this.pz, lockPos.z, 0.35) : this.pz;
 
     const horizDist = Math.cos(this.camPitch) * this.camDist;
     const desiredCamX = this.px + Math.sin(this.camYaw) * horizDist;
-    const desiredCamY = Math.max(1.25, 1.5 + Math.sin(this.camPitch) * this.camDist);
+    const desiredCamY = Math.max(1.3, 1.55 + Math.sin(this.camPitch) * this.camDist);
     const desiredCamZ = this.pz + Math.cos(this.camYaw) * horizDist;
 
     const k = 1 - Math.exp(-9.5 * dt);

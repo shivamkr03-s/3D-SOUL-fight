@@ -40,11 +40,18 @@ export function HudOverlay({ hud, muted, onToggleMute, onPause, onOpenSanctuary 
 
   return (
     <div className="fixed inset-0 z-10 pointer-events-none overflow-hidden">
+      {/* Subtle cinematic peripheral vignette (zero GPU backdrop blur overhead) */}
+      <div
+        className="fixed inset-0 pointer-events-none"
+        style={{
+          background: 'radial-gradient(ellipse at center, transparent 58%, rgba(5,6,10,0.48) 100%)',
+        }}
+      />
       {/* Subtle bottom edge contrast scrim for weapon/shard legibility across bright stone/snow */}
       <div
         className="fixed inset-x-0 bottom-0 h-28 pointer-events-none"
         style={{
-          background: 'linear-gradient(180deg, transparent 0%, rgba(7,8,12,0.68) 100%)',
+          background: 'linear-gradient(180deg, transparent 0%, rgba(7,8,12,0.72) 100%)',
         }}
       />
       {/* Subtle critical low-HP peripheral vignette */}
