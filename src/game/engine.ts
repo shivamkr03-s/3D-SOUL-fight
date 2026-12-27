@@ -9,6 +9,11 @@ import {
   type ArticulatedRig,
 } from './models';
 import {
+  CombatStateMachine,
+  pointToSegmentDistSqXZ,
+  type CombatActionSpec,
+} from './combatStateMachine';
+import {
   applyBossDefeat,
   canAcquireAttackToken,
   checkParryTiming,
@@ -16,12 +21,9 @@ import {
   computeDamageWithResist,
   computeDerivedStats,
   computeSpellDamage,
-  consumeStamina,
-  isDodgeInvulnerable,
   resolveMeleeHit,
   selectNextEnemyAction,
   sovereignPowerScale,
-  tickStamina,
   updateInputBuffer,
 } from './rules';
 import { createGameTextures, type GameTextureSet } from './textures';
@@ -175,28 +177,15 @@ export class AshenGameEngine {
   private pGait = 0;
   private hp = 320;
   private hpGhost = 320;
-  private stamina = 160;
   private staminaGhost = 160;
-  private staminaDelay = 0;
   private mana = 168;
   private flasks = 4;
   private bossHpGhost = 0;
 
-  private pAction:
-    | 'none'
-    | 'light'
-    | 'heavy'
-    | 'dodge'
-    | 'parry'
-    | 'spell'
-    | 'heal'
-    | 'hurt'
-    | 'dead' = 'none';
-  private pActionTimer = 0;
-  private pActionDuration = 0;
-  private pAttackHitSet = new Set<number>();
-  private pComboStep = 0;
-  private pComboWindow = 0;
+  private combatSM = new CombatStateMachine();
+  private prevWeaponTipX = 0;
+  private prevWeaponTipZ = 0;
+  private prevWeaponTipValid = false;
   private pDodgeDirX = 0;
   private pDodgeDirZ = -1;
   private pSpellCooldown = 0;
@@ -311,10 +300,48 @@ export class AshenGameEngine {
     );
     this.scene.add(this.playerRig.root);
 
-    // Weapon slash trail crescent mesh attached to player
-    const arcGeo = new THREE.RingGeometry(1.15, 2.9, 18, 1, -Math.PI * 0.45, Math.PI * 0.9);
+    // Weapon slash trail crescent mesh centered along local +Z (forward) with feathered alpha
+    const slashCanvas = document.createElement('canvas');
+    slashCanvas.width = 256;
+    slashCanvas.height = 64;
+    const sCtx = slashCanvas.getContext('2d');
+    if (sCtx) {
+      const gradU = sCtx.createLinearGradient(0, 0, 256, 0);
+      gradU.addColorStop(0.0, 'rgba(255,255,255,0)');
+      gradU.addColorStop(0.25, 'rgba(255,255,255,0.28)');
+      gradU.addColorStop(0.7, 'rgba(255,255,255,0.92)');
+      gradU.addColorStop(0.95, 'rgba(255,255,255,0.35)');
+      gradU.addColorStop(1.0, 'rgba(255,255,255,0)');
+      sCtx.fillStyle = gradU;
+      sCtx.fillRect(0, 0, 256, 64);
+      // Soft radial outer edge fade
+      const gradV = sCtx.createLinearGradient(0, 0, 0, 64);
+      gradV.addColorStop(0.0, 'rgba(0,0,0,1)');
+      gradV.addColorStop(0.22, 'rgba(0,0,0,0.08)');
+      gradV.addColorStop(0.78, 'rgba(0,0,0,0.08)');
+      gradV.addColorStop(1.0, 'rgba(0,0,0,1)');
+      sCtx.globalCompositeOperation = 'destination-out';
+      sCtx.fillStyle = gradV;
+      sCtx.fillRect(0, 0, 256, 64);
+    }
+    const slashAlphaTex = new THREE.CanvasTexture(slashCanvas);
+    // In RingGeometry rotated -PI/2 on X, local (x, y, 0) -> (x, 0, -y), so -PI/2 centers on +Z forward
+    const arcGeo = new THREE.RingGeometry(1.35, 2.75, 28, 1, -Math.PI * 0.92, Math.PI * 0.84);
+    const uvAttr = arcGeo.attributes.uv as THREE.BufferAttribute;
+    const posAttr = arcGeo.attributes.position as THREE.BufferAttribute;
+    for (let i = 0; i < posAttr.count; i++) {
+      const vx = posAttr.getX(i);
+      const vy = posAttr.getY(i);
+      const angle = Math.atan2(vy, vx);
+      const u = THREE.MathUtils.clamp((angle + Math.PI * 0.92) / (Math.PI * 0.84), 0, 1);
+      const r = Math.hypot(vx, vy);
+      const v = THREE.MathUtils.clamp((r - 1.35) / (2.75 - 1.35), 0, 1);
+      uvAttr.setXY(i, u, v);
+    }
+    uvAttr.needsUpdate = true;
     const arcMat = new THREE.MeshBasicMaterial({
       color: '#ffdb99',
+      alphaMap: slashAlphaTex,
       transparent: true,
       opacity: 0,
       side: THREE.DoubleSide,
@@ -580,7 +607,7 @@ export class AshenGameEngine {
       this.playerRig.setArmor(nextSave.equippedArmorId);
       const stats = this.getDerivedStats();
       this.hp = Math.min(this.hp, stats.maxHp);
-      this.stamina = Math.min(this.stamina, stats.maxStamina);
+      this.combatSM.configureStamina(stats.maxStamina, stats.staminaRegen);
       this.mana = Math.min(this.mana, stats.maxMana);
     }
     if (biomeChanged) {
@@ -594,7 +621,7 @@ export class AshenGameEngine {
     const stats = this.getDerivedStats();
     this.hp = stats.maxHp;
     this.hpGhost = stats.maxHp;
-    this.stamina = stats.maxStamina;
+    this.combatSM.reset(stats.maxStamina, stats.staminaRegen);
     this.staminaGhost = stats.maxStamina;
     this.mana = stats.maxMana;
     this.flasks = stats.maxFlasks;
@@ -610,13 +637,11 @@ export class AshenGameEngine {
     const stats = this.getDerivedStats();
     this.hp = stats.maxHp;
     this.hpGhost = stats.maxHp;
-    this.stamina = stats.maxStamina;
+    this.combatSM.reset(stats.maxStamina, stats.staminaRegen);
     this.staminaGhost = stats.maxStamina;
     this.mana = stats.maxMana;
     this.flasks = stats.maxFlasks;
-    this.pAction = 'none';
-    this.pActionTimer = 0;
-    this.pComboStep = 0;
+    this.prevWeaponTipValid = false;
     this.lockedEnemyId = null;
     this.audio.setBossMode(false);
     if (this.world) {
@@ -809,7 +834,7 @@ export class AshenGameEngine {
       const stats = this.getDerivedStats();
       this.hp = stats.maxHp;
       this.hpGhost = stats.maxHp;
-      this.stamina = stats.maxStamina;
+      this.combatSM.reset(stats.maxStamina, stats.staminaRegen);
       this.staminaGhost = stats.maxStamina;
       this.mana = stats.maxMana;
       this.flasks = stats.maxFlasks;
@@ -1035,7 +1060,7 @@ export class AshenGameEngine {
 
     // Trailing ghost bars smooth decay
     this.hpGhost = THREE.MathUtils.damp(this.hpGhost, this.hp, 3.2, dt);
-    this.staminaGhost = THREE.MathUtils.damp(this.staminaGhost, this.stamina, 5.2, dt);
+    this.staminaGhost = THREE.MathUtils.damp(this.staminaGhost, this.combatSM.stamina, 5.2, dt);
     if (this.boss) {
       this.bossHpGhost = THREE.MathUtils.damp(this.bossHpGhost, this.boss.hp, 2.8, dt);
     }
@@ -1164,9 +1189,11 @@ export class AshenGameEngine {
   private updatePlaying(dt: number): void {
     const stats = this.getDerivedStats();
     const weapon = WEAPONS[this.save.equippedWeaponId] ?? WEAPONS.ashen_longsword;
-    const isBlocking = (this.keys.has('KeyC') || this.keys.has('ControlLeft')) && this.pAction === 'none';
+    const isIdleOrBlock = this.combatSM.state === 'idle' || this.combatSM.state === 'block';
+    const isBlocking = (this.keys.has('KeyC') || this.keys.has('ControlLeft')) && isIdleOrBlock;
 
-    // Tick input buffers
+    // Tick input buffers & sync stamina cap from derived stats
+    this.combatSM.configureStamina(stats.maxStamina, stats.staminaRegen);
     this.bufLight = updateInputBuffer(this.bufLight, false, dt);
     this.bufHeavy = updateInputBuffer(this.bufHeavy, false, dt);
     this.bufDodge = updateInputBuffer(this.bufDodge, false, dt);
@@ -1175,13 +1202,6 @@ export class AshenGameEngine {
     this.bufHeal = updateInputBuffer(this.bufHeal, false, dt);
     this.bufInteract = updateInputBuffer(this.bufInteract, false, dt);
     this.pSpellCooldown = Math.max(0, this.pSpellCooldown - dt);
-    this.pComboWindow = Math.max(0, this.pComboWindow - dt);
-    if (this.pComboWindow === 0 && this.pAction === 'none') this.pComboStep = 0;
-
-    // Stamina & mana regen
-    const st = tickStamina(this.stamina, stats.maxStamina, stats.staminaRegen, this.staminaDelay, dt, isBlocking);
-    this.stamina = st.stamina;
-    this.staminaDelay = st.delayRemaining;
     this.mana = Math.min(stats.maxMana, this.mana + 5.5 * dt);
 
     // Hit flash reset
@@ -1194,7 +1214,7 @@ export class AshenGameEngine {
     }
 
     // Check interactable bonfire / shrine
-    if (this.bufInteract > 0 && this.pAction === 'none' && this.world) {
+    if (this.bufInteract > 0 && isIdleOrBlock && this.world) {
       const bfDist = Math.hypot(this.px - this.world.biome.bonfirePos.x, this.pz - this.world.biome.bonfirePos.z);
       if (bfDist < 4.2) {
         this.bufInteract = 0;
@@ -1241,94 +1261,67 @@ export class AshenGameEngine {
     const worldMoveX = moveX * cosY + moveZ * sinY;
     const worldMoveZ = -moveX * sinY + moveZ * cosY;
 
-    // Trigger buffered player actions when idle
-    if (this.pAction === 'none') {
-      if (this.bufDodge > 0) {
-        const res = consumeStamina(this.stamina, 20);
-        if (res.allowed) {
-          this.stamina = res.stamina;
-          this.staminaDelay = res.delayRemaining;
-          this.bufDodge = 0;
-          this.pAction = 'dodge';
-          this.pActionTimer = 0;
-          this.pActionDuration = 0.46;
-          if (moveLen > 0) {
-            this.pDodgeDirX = worldMoveX;
-            this.pDodgeDirZ = worldMoveZ;
-          } else {
-            this.pDodgeDirX = Math.sin(this.pFacing);
-            this.pDodgeDirZ = Math.cos(this.pFacing);
-          }
-          this.pFacing = Math.atan2(this.pDodgeDirX, this.pDodgeDirZ);
-          this.audio.playDodge();
+    // Queue combat inputs into the state machine (supports buffering & combo window cancel)
+    if (this.bufDodge > 0) {
+      this.combatSM.queueInput('dodge', 0.24);
+      this.bufDodge = 0;
+    } else if (this.bufParry > 0) {
+      this.combatSM.queueInput('parry', 0.22);
+      this.bufParry = 0;
+    } else if (this.bufHeavy > 0) {
+      this.combatSM.queueInput('heavy', 0.26);
+      this.bufHeavy = 0;
+    } else if (this.bufLight > 0) {
+      this.combatSM.queueInput('light', 0.26);
+      this.bufLight = 0;
+    }
+
+    // Trigger non-combo custom actions (heal / spell) when idle or blocking
+    if (this.combatSM.state === 'idle' || this.combatSM.state === 'block') {
+      if (this.bufHeal > 0 && this.flasks > 0 && this.hp < stats.maxHp) {
+        if (this.combatSM.startCustomAction('heal', 0.48)) {
+          this.bufHeal = 0;
+          this.flasks--;
+          this.hp = Math.min(stats.maxHp, this.hp + stats.flaskHeal);
+          this.audio.playSpell('heal');
+          this.spawnBurst(this.px, 1.1, this.pz, 16, 0.96, 0.72, 0.25, 3.0);
+          this.pushCallout(`+${stats.flaskHeal}`, 0.5, 0.44, '#f5cc69', 'heal');
         }
-      } else if (this.bufParry > 0) {
-        const res = consumeStamina(this.stamina, 12);
-        if (res.allowed) {
-          this.stamina = res.stamina;
-          this.staminaDelay = res.delayRemaining;
-          this.bufParry = 0;
-          this.pAction = 'parry';
-          this.pActionTimer = 0;
-          this.pActionDuration = 0.44;
-          this.audio.playSwing(false);
-        }
-      } else if (this.bufHeal > 0 && this.flasks > 0 && this.hp < stats.maxHp) {
-        this.bufHeal = 0;
-        this.flasks--;
-        this.pAction = 'heal';
-        this.pActionTimer = 0;
-        this.pActionDuration = 0.48;
-        this.hp = Math.min(stats.maxHp, this.hp + stats.flaskHeal);
-        this.audio.playSpell('heal');
-        this.spawnBurst(this.px, 1.1, this.pz, 16, 0.96, 0.72, 0.25, 3.0);
-        this.pushCallout(`+${stats.flaskHeal}`, 0.5, 0.44, '#f5cc69', 'heal');
       } else if (this.bufSpell > 0 && this.pSpellCooldown <= 0) {
         const spell = SPELLS[this.save.equippedSpellId] ?? SPELLS.soul_lance;
-        if (this.mana >= spell.manaCost) {
+        if (this.mana >= spell.manaCost && this.combatSM.startCustomAction('spell', 0.42)) {
           this.bufSpell = 0;
           this.mana -= spell.manaCost;
           this.pSpellCooldown = spell.cooldown;
-          this.pAction = 'spell';
-          this.pActionTimer = 0;
-          this.pActionDuration = 0.42;
           this.castSpell(spell);
-        }
-      } else if (this.bufLight > 0 || this.bufHeavy > 0) {
-        const isHeavy = this.bufHeavy > 0;
-        const cost = isHeavy ? weapon.staminaCostHeavy : weapon.staminaCostLight;
-        const res = consumeStamina(this.stamina, cost);
-        if (res.allowed) {
-          this.stamina = res.stamina;
-          this.staminaDelay = res.delayRemaining;
-          this.bufLight = 0;
-          this.bufHeavy = 0;
-          this.pAction = isHeavy ? 'heavy' : 'light';
-          this.pActionTimer = 0;
-          this.pComboStep = isHeavy ? 1 : ((this.pComboStep % 3) + 1);
-          this.pComboWindow = 0.85;
-          this.pActionDuration = isHeavy
-            ? weapon.windupHeavy + weapon.activeHeavy + weapon.recoveryHeavy
-            : weapon.windupLight + weapon.activeLight + weapon.recoveryLight;
-          this.pAttackHitSet.clear();
-          // Face locked target or movement direction
-          const lockPos = this.getLockedTargetPos();
-          if (lockPos) {
-            this.pFacing = Math.atan2(lockPos.x - this.px, lockPos.z - this.pz);
-          } else if (moveLen > 0) {
-            this.pFacing = Math.atan2(worldMoveX, worldMoveZ);
-          }
-          this.audio.playSwing(isHeavy);
         }
       }
     }
 
-    // Update active player action
-    const slashMat = this.slashArc.material as THREE.MeshBasicMaterial;
-    slashMat.opacity = Math.max(0, slashMat.opacity - dt * 5.2);
+    // Advance combat state machine & handle animation notifies
+    const tickRes = this.combatSM.tick(dt, weapon, isBlocking);
+    if (tickRes.actionStarted) {
+      this.onCombatActionStarted(tickRes.actionStarted, moveLen, worldMoveX, worldMoveZ);
+    }
+    if (tickRes.hitWindowJustOpened) {
+      this.prevWeaponTipValid = false;
+    }
+    if (tickRes.actionEnded && !tickRes.actionStarted) {
+      this.playerRig.body.rotation.set(0, 0, 0);
+      this.prevWeaponTipValid = false;
+    }
 
-    if (this.pAction === 'none') {
-      const targetSpd = moveLen > 0 ? (isBlocking ? 3.5 : 8.6) : 0;
+    // Update active player locomotion / animation pose
+    const slashMat = this.slashArc.material as THREE.MeshBasicMaterial;
+    slashMat.opacity = Math.max(0, slashMat.opacity - dt * 9.0);
+
+    const state = this.combatSM.state;
+    const spec = this.combatSM.currentSpec;
+    if (state === 'dodge' || state === 'hurt' || state === 'dead') {
+      slashMat.opacity = 0;
+    }
+    if (state === 'idle' || state === 'block') {
+      const targetSpd = moveLen > 0 ? (state === 'block' ? 3.5 : 8.6) : 0;
       this.pSpeed = THREE.MathUtils.damp(this.pSpeed, targetSpd, 10, dt);
       if (moveLen > 0) {
         const nextPos = this.resolveCollisions(
@@ -1357,75 +1350,103 @@ export class AshenGameEngine {
       this.playerRig.body.position.y = 0.98 + Math.abs(stride) * 0.08 + Math.sin(this.elapsed * 2.2) * 0.015;
       this.playerRig.body.rotation.set(moveLen > 0 ? 0.12 : 0, 0, 0);
       this.playerRig.rightArm.rotation.set(-0.22 - stride * 0.35, 0, -0.15);
-      this.playerRig.leftArm.rotation.set(isBlocking ? -1.15 : -0.15 + stride * 0.35, isBlocking ? 0.45 : 0, 0.18);
+      this.playerRig.leftArm.rotation.set(state === 'block' ? -1.15 : -0.15 + stride * 0.35, state === 'block' ? 0.45 : 0, 0.18);
       this.updateCapeWave(dt, this.pSpeed / 8.6);
-    } else {
-      this.pActionTimer += dt;
-      if (this.pAction === 'dodge') {
-        const spd = 13.8 * (1 - this.pActionTimer / this.pActionDuration * 0.42);
+    } else if (spec) {
+      const duration = Math.max(0.001, spec.duration);
+      const norm = Math.min(1, this.combatSM.actionElapsed / duration);
+      if (state === 'dodge') {
         const nextPos = this.resolveCollisions(
-          this.px + this.pDodgeDirX * spd * dt,
-          this.pz + this.pDodgeDirZ * spd * dt,
+          this.px + this.pDodgeDirX * tickRes.lungeSpeed * dt,
+          this.pz + this.pDodgeDirZ * tickRes.lungeSpeed * dt,
           0.52
         );
         this.px = nextPos.x;
         this.pz = nextPos.z;
-        const spin = (this.pActionTimer / this.pActionDuration) * Math.PI * 2;
-        this.playerRig.body.rotation.x = spin;
+        this.playerRig.body.rotation.x = norm * Math.PI * 2;
         this.playerRig.body.position.y = 0.85;
         this.updateCapeWave(dt, 1.4);
-      } else if (this.pAction === 'light' || this.pAction === 'heavy') {
-        const isHeavy = this.pAction === 'heavy';
+      } else if (state === 'light_attack' || state === 'heavy_attack') {
+        const isHeavy = spec.isHeavy;
         const windup = isHeavy ? weapon.windupHeavy : weapon.windupLight;
         const active = isHeavy ? weapon.activeHeavy : weapon.activeLight;
-        if (this.pActionTimer < windup) {
-          const t = this.pActionTimer / windup;
+        const elapsed = this.combatSM.actionElapsed;
+        if (!tickRes.hitWindowActive && elapsed < windup) {
+          const t = elapsed / Math.max(0.001, windup);
           this.playerRig.rightArm.rotation.set(-1.9 * t, -0.9 * t, -0.3);
           this.playerRig.body.rotation.y = -0.38 * t;
-        } else if (this.pActionTimer < windup + active) {
-          const t = (this.pActionTimer - windup) / active;
-          const swingDir = this.pComboStep % 2 === 0 ? -1 : 1;
+        } else if (tickRes.hitWindowActive) {
+          const t = Math.max(0, Math.min(1, (elapsed - windup) / Math.max(0.001, active)));
+          const swingDir = spec.comboStep % 2 === 0 ? -1 : 1;
           this.playerRig.rightArm.rotation.set(-0.35 + t * 0.65, swingDir * (-1.1 + t * 2.2), 0.2);
           this.playerRig.body.rotation.y = swingDir * (-0.35 + t * 0.85);
-          // Slight forward lunge
-          const lunge = this.resolveCollisions(
-            this.px + Math.sin(this.pFacing) * (isHeavy ? 4.2 : 2.6) * dt,
-            this.pz + Math.cos(this.pFacing) * (isHeavy ? 4.2 : 2.6) * dt,
-            0.55
-          );
-          this.px = lunge.x;
-          this.pz = lunge.z;
+          if (tickRes.lungeSpeed > 0) {
+            const lunge = this.resolveCollisions(
+              this.px + Math.sin(this.pFacing) * tickRes.lungeSpeed * dt,
+              this.pz + Math.cos(this.pFacing) * tickRes.lungeSpeed * dt,
+              0.55
+            );
+            this.px = lunge.x;
+            this.pz = lunge.z;
+          }
           slashMat.color.set(weapon.glowColor ?? '#ffdb99');
           slashMat.opacity = isHeavy ? 0.72 : 0.48;
           this.slashArc.scale.setScalar(weapon.range / 2.8);
-          this.checkPlayerMeleeHits(weapon, isHeavy);
         } else {
           this.playerRig.rightArm.rotation.x = THREE.MathUtils.damp(this.playerRig.rightArm.rotation.x, -0.22, 10, dt);
           this.playerRig.body.rotation.y = THREE.MathUtils.damp(this.playerRig.body.rotation.y, 0, 10, dt);
         }
-      } else if (this.pAction === 'parry') {
-        const t = this.pActionTimer / this.pActionDuration;
-        this.playerRig.leftArm.rotation.set(-1.45, Math.sin(t * Math.PI) * 0.9, 0.35);
-      } else if (this.pAction === 'spell') {
+      } else if (state === 'parry') {
+        this.playerRig.leftArm.rotation.set(-1.45, Math.sin(norm * Math.PI) * 0.9, 0.35);
+      } else if (state === 'spell') {
         this.playerRig.rightArm.rotation.set(-1.55, 0, 0);
-      } else if (this.pAction === 'hurt') {
+      } else if (state === 'hurt') {
         this.playerRig.body.rotation.x = -0.22;
-      }
-
-      if (this.pActionTimer >= this.pActionDuration) {
-        this.pAction = 'none';
-        this.pActionTimer = 0;
-        this.playerRig.body.rotation.set(0, 0, 0);
       }
     }
 
+    // Apply player transform before swept blade socket-to-tip hit trace
     this.playerRig.root.position.set(this.px, 0, this.pz);
     this.playerRig.root.rotation.y = this.pFacing;
+    if (tickRes.hitWindowActive && spec && (state === 'light_attack' || state === 'heavy_attack')) {
+      this.playerRig.root.updateMatrixWorld(true);
+      this.checkPlayerMeleeHits(weapon, spec);
+    }
 
     // Update AI & Projectiles
-    this.updateEnemies(dt, isBlocking);
-    this.updateBoss(dt, isBlocking);
-    this.updateProjectiles(dt, isBlocking);
+    this.updateEnemies(dt, state === 'block');
+    this.updateBoss(dt, state === 'block');
+    this.updateProjectiles(dt, state === 'block');
+  }
+
+  private onCombatActionStarted(
+    spec: CombatActionSpec,
+    moveLen: number,
+    worldMoveX: number,
+    worldMoveZ: number
+  ): void {
+    this.prevWeaponTipValid = false;
+    if (spec.state === 'dodge') {
+      if (moveLen > 0) {
+        this.pDodgeDirX = worldMoveX;
+        this.pDodgeDirZ = worldMoveZ;
+      } else {
+        this.pDodgeDirX = Math.sin(this.pFacing);
+        this.pDodgeDirZ = Math.cos(this.pFacing);
+      }
+      this.pFacing = Math.atan2(this.pDodgeDirX, this.pDodgeDirZ);
+      this.audio.playDodge();
+    } else if (spec.state === 'parry') {
+      this.audio.playSwing(false);
+    } else if (spec.state === 'light_attack' || spec.state === 'heavy_attack') {
+      const lockPos = this.getLockedTargetPos();
+      if (lockPos) {
+        this.pFacing = Math.atan2(lockPos.x - this.px, lockPos.z - this.pz);
+      } else if (moveLen > 0) {
+        this.pFacing = Math.atan2(worldMoveX, worldMoveZ);
+      }
+      this.audio.playSwing(spec.isHeavy);
+    }
   }
 
   private castSpell(spell: (typeof SPELLS)[string]): void {
@@ -1483,63 +1504,83 @@ export class AshenGameEngine {
     );
   }
 
-  private checkPlayerMeleeHits(weapon: (typeof WEAPONS)[string], isHeavy: boolean): void {
+  private checkPlayerMeleeHits(weapon: (typeof WEAPONS)[string], spec: CombatActionSpec): void {
     const stats = this.getDerivedStats();
-    const fx = Math.sin(this.pFacing);
-    const fz = Math.cos(this.pFacing);
-    const cosHalfArc = Math.cos(weapon.arcAngle * 0.55);
-
     const otherBossesDefeated = this.save.defeatedBosses.filter((id) => id !== 'last_sovereign').length;
     const sovScale = sovereignPowerScale(otherBossesDefeated, this.save.newGamePlus);
 
+    // Swept weapon blade trace from hand socket to blade tip in world XZ
+    _v3A.set(0, 0, 0);
+    _v3B.set(0, Math.min(weapon.range * 0.92, 2.6), 0);
+    this.playerRig.weaponMount.localToWorld(_v3A);
+    this.playerRig.weaponMount.localToWorld(_v3B);
+
+    const baseX = _v3A.x;
+    const baseZ = _v3A.z;
+    const tipX = _v3B.x;
+    const tipZ = _v3B.z;
+
+    // Also include swept tip segment across previous frame to prevent tunneling at low FPS
+    const bladeLenXZ = Math.hypot(tipX - baseX, tipZ - baseZ);
+    const fx = Math.sin(this.pFacing);
+    const fz = Math.cos(this.pFacing);
+    const fallbackTipX = this.px + fx * weapon.range;
+    const fallbackTipZ = this.pz + fz * weapon.range;
+    const traceTipX = bladeLenXZ >= 0.45 ? tipX : fallbackTipX;
+    const traceTipZ = bladeLenXZ >= 0.45 ? tipZ : fallbackTipZ;
+
+    const hitsTarget = (tx: number, tz: number, hitRadius: number): boolean => {
+      const rSq = hitRadius * hitRadius;
+      if (pointToSegmentDistSqXZ(tx, tz, baseX, baseZ, traceTipX, traceTipZ) <= rSq) {
+        return true;
+      }
+      if (this.prevWeaponTipValid && pointToSegmentDistSqXZ(tx, tz, this.prevWeaponTipX, this.prevWeaponTipZ, traceTipX, traceTipZ) <= rSq) {
+        return true;
+      }
+      return false;
+    };
+
     for (const e of this.enemies) {
-      if (e.state === 'dead' || this.pAttackHitSet.has(e.id)) continue;
-      const dx = e.x - this.px;
-      const dz = e.z - this.pz;
-      const dist = Math.hypot(dx, dz);
-      if (dist <= weapon.range + 0.65) {
-        const dot = (dx * fx + dz * fz) / Math.max(dist, 0.001);
-        if (dot >= cosHalfArc || dist < 1.35) {
-          this.pAttackHitSet.add(e.id);
-          const hit = resolveMeleeHit({
-            attackPower: stats.attackPower,
-            comboStep: this.pComboStep,
-            isHeavy,
-            isCritical: e.state === 'stagger',
-            targetStaggered: e.state === 'stagger',
-            attackerPos: { x: this.px, z: this.pz },
-            targetPos: { x: e.x, z: e.z },
-            targetFacingRad: e.facing,
-          });
-          this.damageEnemy(e, hit.damage, weapon.poiseDamage * hit.poiseMult, hit.isCrit);
-        }
+      if (e.state === 'dead' || this.combatSM.hitActorIds.has(e.id)) continue;
+      if (hitsTarget(e.x, e.z, e.archetype === 'vanguard' ? 1.25 : 1.05)) {
+        this.combatSM.hitActorIds.add(e.id);
+        const hit = resolveMeleeHit({
+          attackPower: stats.attackPower,
+          comboStep: spec.comboStep,
+          isHeavy: spec.isHeavy,
+          isCritical: e.state === 'stagger',
+          targetStaggered: e.state === 'stagger',
+          attackerPos: { x: this.px, z: this.pz },
+          targetPos: { x: e.x, z: e.z },
+          targetFacingRad: e.facing,
+          damageMultiplier: spec.damageMultiplier,
+        });
+        this.damageEnemy(e, hit.damage, weapon.poiseDamage * spec.poiseMultiplier * hit.poiseMult, hit.isCrit);
       }
     }
 
-    if (this.boss && this.boss.state !== 'dead' && !this.pAttackHitSet.has(-999)) {
-      const dx = this.boss.x - this.px;
-      const dz = this.boss.z - this.pz;
-      const dist = Math.hypot(dx, dz);
-      if (dist <= weapon.range + 1.9) {
-        const dot = (dx * fx + dz * fz) / Math.max(dist, 0.001);
-        if (dot >= cosHalfArc || dist < 2.2) {
-          this.pAttackHitSet.add(-999);
-          const mult = this.boss.def.id === 'last_sovereign' ? sovScale.playerBonusMult : 1.0;
-          const hit = resolveMeleeHit({
-            attackPower: stats.attackPower,
-            comboStep: this.pComboStep,
-            isHeavy,
-            isCritical: this.boss.state === 'stagger',
-            targetStaggered: this.boss.state === 'stagger',
-            attackerPos: { x: this.px, z: this.pz },
-            targetPos: { x: this.boss.x, z: this.boss.z },
-            targetFacingRad: this.boss.facing,
-            damageMultiplier: mult,
-          });
-          this.damageBoss(hit.damage, weapon.poiseDamage * hit.poiseMult, hit.isCrit);
-        }
+    if (this.boss && this.boss.state !== 'dead' && !this.combatSM.hitActorIds.has(-999)) {
+      if (hitsTarget(this.boss.x, this.boss.z, 2.05)) {
+        this.combatSM.hitActorIds.add(-999);
+        const mult = (this.boss.def.id === 'last_sovereign' ? sovScale.playerBonusMult : 1.0) * spec.damageMultiplier;
+        const hit = resolveMeleeHit({
+          attackPower: stats.attackPower,
+          comboStep: spec.comboStep,
+          isHeavy: spec.isHeavy,
+          isCritical: this.boss.state === 'stagger',
+          targetStaggered: this.boss.state === 'stagger',
+          attackerPos: { x: this.px, z: this.pz },
+          targetPos: { x: this.boss.x, z: this.boss.z },
+          targetFacingRad: this.boss.facing,
+          damageMultiplier: mult,
+        });
+        this.damageBoss(hit.damage, weapon.poiseDamage * spec.poiseMultiplier * hit.poiseMult, hit.isCrit);
       }
     }
+
+    this.prevWeaponTipX = traceTipX;
+    this.prevWeaponTipZ = traceTipZ;
+    this.prevWeaponTipValid = true;
   }
 
   private damageEnemy(e: EnemyActor, amount: number, poiseDmg: number, isCrit: boolean): void {
@@ -1673,14 +1714,18 @@ export class AshenGameEngine {
     isBlocking: boolean,
     parryable = true
   ): boolean {
-    // Check Dodge i-frames
-    if (this.pAction === 'dodge' && isDodgeInvulnerable(this.pActionTimer)) {
+    // Check notify-driven Dodge i-frames
+    if (this.combatSM.state === 'dodge' && this.combatSM.iFramesActive) {
       this.pushCallout('DODGE', 0.5, 0.48, '#a8d5ff', 'info');
       return false;
     }
 
     // Check Perfect Parry!
-    if (parryable && this.pAction === 'parry' && checkParryTiming(this.pActionTimer)) {
+    if (
+      parryable &&
+      this.combatSM.state === 'parry' &&
+      (this.combatSM.iFramesActive || checkParryTiming(this.combatSM.actionElapsed))
+    ) {
       this.audio.playParry();
       this.hitstopTimer = 0.08;
       this.trauma = Math.min(1, this.trauma + 0.52);
@@ -1695,17 +1740,14 @@ export class AshenGameEngine {
 
     if (isBlocking) {
       this.audio.playBlock();
-      this.stamina = Math.max(0, this.stamina - 16);
-      this.staminaDelay = 0.65;
+      this.combatSM.drainBlockStamina(16);
       this.spawnBurst(this.px, 1.2, this.pz, 8, 0.9, 0.85, 0.7, 3.2);
     } else {
       this.audio.playHit(rawAmount > 30, false);
       this.pHitFlashTimer = 0.14;
       this.trauma = Math.min(1, this.trauma + 0.38);
       this.hitstopTimer = 0.04;
-      this.pAction = 'hurt';
-      this.pActionTimer = 0;
-      this.pActionDuration = 0.24;
+      this.combatSM.triggerHurt(0.24);
     }
 
     this.hp = Math.max(0, this.hp - dmg);
@@ -1717,7 +1759,7 @@ export class AshenGameEngine {
     this.pz = knock.z;
 
     if (this.hp <= 0) {
-      this.pAction = 'dead';
+      this.combatSM.triggerDead();
       this.audio.playBossSlam();
       this.audio.playBellToll(false);
       this.save = { ...this.save, deaths: this.save.deaths + 1 };
@@ -2153,7 +2195,7 @@ export class AshenGameEngine {
       hp: Math.round(this.hp),
       maxHp: stats.maxHp,
       hpGhost: Math.round(this.hpGhost),
-      stamina: Math.round(this.stamina),
+      stamina: Math.round(this.combatSM.stamina),
       maxStamina: stats.maxStamina,
       staminaGhost: Math.round(this.staminaGhost),
       mana: Math.round(this.mana),
@@ -2171,7 +2213,7 @@ export class AshenGameEngine {
       spellName: spell.name,
       spellCooldown: Number(this.pSpellCooldown.toFixed(1)),
       spellManaCost: spell.manaCost,
-      shieldBlocking: this.keys.has('KeyC') || this.keys.has('ControlLeft'),
+      shieldBlocking: this.combatSM.state === 'block',
       lockedOn: lockPos !== null,
       lockScreenPos,
       bossActive: Boolean(this.boss?.active && this.boss.state !== 'dead'),
@@ -2192,7 +2234,7 @@ export class AshenGameEngine {
       bannerKind: this.bannerKind,
       bannerNonce: this.bannerNonce,
       callouts: [...this.callouts],
-      comboStep: this.pComboStep,
+      comboStep: this.combatSM.comboStep,
       lowHpRatio: this.hp / Math.max(1, stats.maxHp),
     });
   }
