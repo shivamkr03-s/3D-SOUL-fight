@@ -755,7 +755,7 @@ export function SanctuaryModal({
                   Ashen Realm — The Last Sovereign
                 </h3>
                 <p className="text-xs italic text-[#b5a584] mt-0.5">
-                  Original Dark-Fantasy 3D Action RPG (Browser WebGL2 Edition)
+                  V5 · Dark fantasy action RPG
                 </p>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
@@ -785,10 +785,10 @@ export function SanctuaryModal({
                 </div>
                 <div className="p-4 bg-[#171921]/85 shadow-[inset_0_0_0_1px_rgba(212,175,104,0.2)]">
                   <div className="font-display tracking-[0.16em] uppercase text-[#e6c278] mb-1.5">
-                    Native UE5 Companion
+                    V5 Art &amp; Music
                   </div>
                   <p className="text-[#bcb29e]">
-                    A companion Unreal Engine 5.4 C++ architecture scaffold is included in the repository for future desktop GPU builds using Lumen, Nanite, and Metahumans.
+                    Character and motion packs from Bento Pack and The Eightfold Archive. Scans and lighting from Poly Haven. The Last Vigil and the title illustration were generated for Ashen Realm.
                   </p>
                 </div>
               </div>

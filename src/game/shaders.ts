@@ -16,7 +16,7 @@ export function createSkyDomeMaterial(
       uBottomColor: { value: new THREE.Color(bottomColor) },
       uSunColor: { value: new THREE.Color(sunColor) },
       // Positioned cleanly behind & above the cathedral towers so it frames the vista
-      uSunDir: { value: new THREE.Vector3(0.08, 0.25, -0.96).normalize() },
+      uSunDir: { value: new THREE.Vector3(0.337, 0.292, -0.96).normalize() },
       uTime: { value: 0 },
       uEclipse: { value: isEclipse ? 1.0 : 0.0 },
     },
@@ -90,8 +90,8 @@ export function createSkyDomeMaterial(
 
         // Moon / Sun / Dark Eclipse framing the cathedral spires
         float sd = max(0.0, dot(d, normalize(uSunDir)));
-        float wideHalo = pow(sd, 6.0) * 0.28;
-        float tightHalo = pow(sd, 48.0) * 0.55;
+        float wideHalo = pow(sd, 6.0) * 0.14;
+        float tightHalo = pow(sd, 48.0) * 0.36;
         col += uSunColor * (wideHalo + tightHalo);
 
         if (uEclipse > 0.5) {
@@ -123,7 +123,7 @@ export function createLavaShaderMaterial(): THREE.ShaderMaterial {
       void main() {
         vUv = uv;
         vec3 p = position;
-        p.y += sin(p.x * 0.25 + uTime * 1.3) * 0.08;
+        p.z += sin(p.x * 0.25 + uTime * 1.3) * 0.08;
         gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
       }
     `,
@@ -177,8 +177,8 @@ export function createOceanShaderMaterial(): THREE.ShaderMaterial {
       void main() {
         vUv = uv;
         vec3 p = position;
-        float w = sin(p.x * 0.14 + uTime * 1.6) * 0.45 + cos(p.z * 0.18 + uTime * 1.2) * 0.35 + sin((p.x + p.z) * 0.28 + uTime * 2.1) * 0.15;
-        p.y += w;
+        float w = sin(p.x * 0.14 + uTime * 1.6) * 0.45 + cos(p.y * 0.18 + uTime * 1.2) * 0.35 + sin((p.x + p.y) * 0.28 + uTime * 2.1) * 0.15;
+        p.z += w*.64;
         vWave = w;
         gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
       }
@@ -237,11 +237,11 @@ export function createFlameShaderMaterial(colorHex = '#ff7218'): THREE.ShaderMat
       void main() {
         vec2 uv = vUv;
         float n = noise(vec2(uv.x * 4.2, uv.y * 5.0 - uTime * 4.2)) * 0.65 + noise(vec2(uv.x * 9.0, uv.y * 10.0 - uTime * 7.5)) * 0.35;
-        float distX = abs(uv.x - 0.5) * 2.15;
+        float distX = abs(uv.x - 0.5 + (n-.52)*.50*uv.y) * 2.15;
         float taper = pow(max(0.0, 1.0 - uv.y), 0.72);
         float shape = taper * (1.0 - smoothstep(0.08, 0.96, distX / max(0.2, taper + 0.15)));
-        float tongue = shape * (0.55 + n * 0.85);
-        float alpha = smoothstep(0.22, 0.75, tongue);
+        float tongue = shape * (0.15 + n * 1.74);
+        float alpha = smoothstep(0.135, 0.62, tongue);
         vec3 outer = uColor * 0.82;
         vec3 mid = mix(uColor, vec3(1.0, 0.65, 0.18), 0.6);
         vec3 core = vec3(1.0, 0.95, 0.68);

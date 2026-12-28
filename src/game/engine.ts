@@ -1,3 +1,8 @@
+import {CpuRenderer} from './cpuRenderer';
+import {Character, readRealm, disposeRealm, releaseObject, type RealmArt} from './realmArt';
+import {dressRuins} from './scenery';
+import {HDRLoader} from 'three/addons/loaders/HDRLoader.js';
+import {assetUrl} from './assetUrl';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { AshenAudioEngine } from './audio';
@@ -135,6 +140,8 @@ export interface EngineCallbacks {
   onSaveChange: (nextSave: SaveState) => void;
   onModeChange: (mode: GameMode) => void;
   onOpenSanctuary: (initialTab?: string) => void;
+  onSettingsChange?: (settings: GameSettings)=>void;
+  onArtReady?: (ready:boolean)=>void;
   onWebglError?: () => void;
 }
 
@@ -155,6 +162,7 @@ export class AshenGameEngine {
   private textures: GameTextureSet;
   private audio: AshenAudioEngine;
   private dialogue: DialogueEngine;
+  private compatibility=false;
   private isSoftwareGl: boolean;
   private rafId = 0;
   private disposed = false;
@@ -176,6 +184,15 @@ export class AshenGameEngine {
 
   // World & actors
   private world: BuiltBiomeWorld | null = null;
+  private art?:RealmArt;
+  private wanderer?:Character;
+  private cast=new Map<THREE.Group,Character>();
+  private environment?:THREE.WebGLRenderTarget;
+  private readonly impactLight = new THREE.PointLight(0xff9038,0,5.3,1.85);
+  private impactRing!: THREE.Mesh<THREE.RingGeometry,THREE.MeshBasicMaterial>;
+  private impactLife=0;
+  private introPreview=false;
+  private previousMode:GameMode='title';
   private playerRig: ArticulatedRig;
   private slashArc: THREE.Mesh;
   private enemies: EnemyActor[] = [];
@@ -221,8 +238,8 @@ export class AshenGameEngine {
 
   // Camera — heroic third-person over-the-shoulder Souls framing
   private camYaw = 0; // 0 => behind player looking north (-Z)
-  private camPitch = 0.21;
-  private camDist = 6.2;
+  private camPitch = 0.205;
+  private camDist = 4.77;
   private camPosCurrent = new THREE.Vector3(0, 3.2, 34);
   private camTargetCurrent = new THREE.Vector3(0, 1.9, 20);
   private lockedEnemyId: number | 'boss' | null = null;
@@ -260,7 +277,7 @@ export class AshenGameEngine {
     this.isSoftwareGl = (() => {
       try {
         const probe = document.createElement('canvas').getContext('webgl2');
-        if (!probe) return true;
+        if (!probe) {this.compatibility=true;return true;}
         const ext = probe.getExtension('WEBGL_debug_renderer_info');
         const param = ext ? ext.UNMASKED_RENDERER_WEBGL : probe.RENDERER;
         const gpu = String(probe.getParameter(param));
@@ -274,7 +291,7 @@ export class AshenGameEngine {
     const w = Math.max(container.clientWidth, 1);
     const h = Math.max(container.clientHeight, 1);
 
-    this.renderer = new THREE.WebGLRenderer({
+    this.renderer = this.compatibility ? new CpuRenderer() as unknown as THREE.WebGLRenderer : new THREE.WebGLRenderer({
       antialias: !this.isSoftwareGl,
       powerPreference: 'high-performance',
     });
@@ -292,11 +309,31 @@ export class AshenGameEngine {
 
     this.scene = new THREE.Scene();
 
-    // Studio IBL via RoomEnvironment on every device so weathered armor & blades catch realistic sheen
-    const pmrem = new THREE.PMREMGenerator(this.renderer);
-    this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    this.scene.environmentIntensity = 0.44;
-    pmrem.dispose();
+    // Bounce from the sky and the ruined abbey is convolved once for all roughnesses.
+    this.scene.environmentIntensity=.61;
+    const radiance=new HDRLoader();
+    if(!this.compatibility)radiance.load(assetUrl('/assets/world/abbey.hdr'),hdr=>{
+      if(!this.disposed){
+        const pmrem=new THREE.PMREMGenerator(this.renderer);
+        this.environment=pmrem.fromEquirectangular(hdr);
+        this.scene.environment=this.environment.texture;
+        pmrem.dispose();
+      }
+      hdr.dispose();
+    },undefined,()=>{
+      if(this.disposed)return;
+      const pmrem=new THREE.PMREMGenerator(this.renderer);
+      const room=new RoomEnvironment();
+      this.environment=pmrem.fromScene(room,.04);
+      this.scene.environment=this.environment.texture;
+      room.dispose();pmrem.dispose();
+    });
+    this.impactRing=new THREE.Mesh(new THREE.RingGeometry(.91,1,64),new THREE.MeshBasicMaterial({
+      color:0xffb467,transparent:true,depthWrite:false,side:THREE.DoubleSide,blending:THREE.AdditiveBlending
+    }));
+    this.impactRing.rotation.x=-Math.PI/2;
+    this.impactRing.visible=false;
+    this.scene.add(this.impactLight,this.impactRing);
 
     this.camera = new THREE.PerspectiveCamera(this.settings.fov, w / h, 0.25, 420);
     this.textures = createGameTextures(this.renderer);
@@ -411,25 +448,70 @@ export class AshenGameEngine {
     this.resizeObserver = new ResizeObserver(() => this.handleResize());
     this.resizeObserver.observe(this.container);
 
-    if (!this.isSoftwareGl) {
-      this.renderer.compile(this.scene, this.camera);
-    }
+    readRealm(this.compatibility).then(art=>{
+      if(this.disposed){disposeRealm(art);return;}
+      this.art=art;
+      this.wanderer=new Character(art,this.playerRig.root,'player',this.textures,this.playerRig);
+      this.wanderer.equip(this.save.equippedWeaponId,this.save.equippedArmorId);
+      this.stageCharacters();
+      this.callbacks.onArtReady?.(true);
+      document.body.dataset.detail='ready';
+    }).catch(error=>{
+      console.warn('Using lightweight scene',error);
+      this.callbacks.onArtReady?.(false);
+      document.body.dataset.detail='fallback';
+    });
 
     this.lastTime = performance.now();
     this.tick();
   }
 
+  private stageCharacters(){
+    const w=this.world,art=this.art;
+    if(!art||!w)return;
+    const spawn=(root:THREE.Group,role:string,rig?:ArticulatedRig)=>{
+      this.cast.set(root,new Character(art,root,role,this.textures,rig));
+    };
+    spawn(w.lyraMesh,'lyra');
+    spawn(w.blacksmithMesh,'smith');
+    for(const e of this.enemies)spawn(e.rig.root,e.archetype,e.rig);
+    const boss=this.boss;
+    if(boss)spawn(boss.rig.root,boss.def.id,boss.rig);
+    for(const o of w.group.children)if(o.name==='old_tree'||o.name==='old_rubble')o.visible=false;
+    dressRuins(w,art,this.textures,this.compatibility);
+    if(this.compatibility){
+      w.group.userData.terrain=true;
+      for(const child of w.group.children){
+        if(child!==w.lyraMesh&&child!==w.blacksmithMesh && child!==w.fogGateMesh && !w.shrines.some(s=>s.mesh===child))
+          child.traverse(node=>{if(node instanceof THREE.Mesh)node.userData.scenery=w.group.id;});
+      }
+    }
+  }
+
+  private perform(dt:number){
+    const w=this.world;
+    if(!w||!this.art)return;
+    this.cast.get(w.lyraMesh)?.actor(dt,'idle',0,0);
+    this.cast.get(w.blacksmithMesh)?.actor(dt,'idle',0,0);
+    for(const e of this.enemies){
+      if(e.rig.root.visible)this.cast.get(e.rig.root)?.actor(dt,e.state,e.stateTimer,e.hitFlashTimer);
+    }
+    const b=this.boss;
+    if(b&&b.rig.root.visible)this.cast.get(b.rig.root)?.actor(dt,b.state,b.stateTimer,b.hitFlashTimer,b.attackPattern,
+      this.mode==='boss_intro'?this.bossIntroElapsed/this.bossIntroDuration:undefined);
+  }
+
   private applyGraphicsTier(): void {
     const tier = this.settings.graphicsTier;
     if (this.isSoftwareGl) {
-      this.renderer.setPixelRatio(1);
+      this.renderer.setPixelRatio(Math.min(1, 1300/Math.max(1,this.container.clientWidth)));
       this.renderer.shadowMap.enabled = false;
       return;
     }
     const maxPr = tier === 'cinematic' || tier === 'ultra' ? 2 : tier === 'high' ? 1.5 : tier === 'medium' ? 1.25 : 1;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxPr));
     this.renderer.shadowMap.enabled = tier !== 'low';
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.toneMappingExposure = tier === 'cinematic' ? 1.12 : 1.06;
   }
 
@@ -442,7 +524,14 @@ export class AshenGameEngine {
     this.renderer.setSize(w, h);
   }
 
+  private menuAudio = (e:PointerEvent) => {
+    if(!(e.target instanceof Element)||!e.target.closest('button'))return;
+    this.audio.unlock();
+    this.audio.playUiTick();
+  };
+
   private bindEvents(): void {
+    window.addEventListener('pointerdown',this.menuAudio);
     window.addEventListener('keydown', this.onKeyDown);
     window.addEventListener('keyup', this.onKeyUp);
     window.addEventListener('blur', this.onWindowBlur);
@@ -504,17 +593,19 @@ export class AshenGameEngine {
 
   private onKeyDown = (e: KeyboardEvent) => {
     const code = e.code;
-    if (['Space', 'Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(code)) {
+    if(this.mode==='title'){
+      this.audio.unlock();
+      if((code==='Space'||code==='Enter')&&!e.repeat && !(e.target instanceof HTMLButtonElement)){
+        e.preventDefault();document.querySelector<HTMLButtonElement>('[data-start]')?.click();
+      }
+      return;
+    }
+    if (this.mode==='playing' && ['Space', 'Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(code)) {
       e.preventDefault();
     }
     this.audio.unlock();
 
-    if (this.mode === 'title') {
-      if (code === 'Enter' || code === 'Space') {
-        this.startPlaying();
-      }
-      return;
-    }
+
 
     if (this.mode === 'intro') {
       if (!e.repeat && (code === 'Escape' || code === 'Space' || code === 'Enter')) {
@@ -531,14 +622,14 @@ export class AshenGameEngine {
     }
 
     if (code === 'KeyM' && !e.repeat) {
-      this.updateSettings({ ...this.settings, muted: !this.settings.muted });
+      this.callbacks.onSettingsChange?.({ ...this.settings, muted: !this.settings.muted });
       return;
     }
 
     if (code === 'Escape' || code === 'KeyP') {
       if (!e.repeat) {
         if (this.mode === 'playing') this.setMode('paused');
-        else if (this.mode === 'paused' || this.mode === 'sanctuary') this.setMode('playing');
+        else if (this.mode === 'paused' || this.mode === 'sanctuary') this.setMode(this.mode==='sanctuary'&&this.previousMode==='title'?'title':'playing');
       }
       return;
     }
@@ -637,7 +728,17 @@ export class AshenGameEngine {
     this.playDialogueLine('blacksmith_upgrade', true);
   }
 
-  public startOpeningCinematic(): void {
+  public startNewJourney(next:SaveState):void{
+    this.save=next;
+    this.playerRig.setWeapon(next.equippedWeaponId);
+    this.playerRig.setArmor(next.equippedArmorId);
+    this.wanderer?.equip(next.equippedWeaponId,next.equippedArmorId);
+    this.dialogue=new DialogueEngine(this.settings.voiceLanguage,[]);
+    this.loadBiome(next.currentBiome,true);
+  }
+
+  public startOpeningCinematic(preview=false): void {
+    this.introPreview=preview;
     this.audio.unlock();
     if (this.save.currentBiome !== 'forgotten_kingdom') {
       this.loadBiome('forgotten_kingdom', true);
@@ -655,6 +756,11 @@ export class AshenGameEngine {
   public skipIntro(): void {
     this.audio.stopVoice();
     this.dialogue.clear();
+    if(this.introPreview){
+      this.introPreview=false;
+      if(this.world?.biome.id!==this.save.currentBiome)this.loadBiome(this.save.currentBiome,true);
+      this.setMode('title');return;
+    }
     this.save = { ...this.save, introSeen: true, heardDialogues: this.dialogue.getHeardIds() };
     this.callbacks.onSaveChange(this.save);
     this.audio.setMood('explore');
@@ -678,6 +784,8 @@ export class AshenGameEngine {
   }
 
   public finishBossIntro(): void {
+    this.audio.stopVoice();
+    this.dialogue.clear();
     if (!this.boss) {
       this.setMode('playing');
       return;
@@ -706,7 +814,11 @@ export class AshenGameEngine {
   }
 
   public setMode(mode: GameMode): void {
+    this.previousMode=this.mode;
     this.mode = mode;
+    if(mode==='title'||mode==='sanctuary'||mode==='paused'){
+      this.audio.stopVoice();this.dialogue.clear();
+    }
     document.body.dataset.state =
       mode === 'victory' || mode === 'defeat'
         ? 'gameover'
@@ -755,6 +867,7 @@ export class AshenGameEngine {
     if (reloadEquipment) {
       this.playerRig.setWeapon(nextSave.equippedWeaponId);
       this.playerRig.setArmor(nextSave.equippedArmorId);
+      this.wanderer?.equip(nextSave.equippedWeaponId,nextSave.equippedArmorId);
       const stats = this.getDerivedStats();
       this.hp = Math.min(this.hp, stats.maxHp);
       this.combatSM.configureStamina(stats.maxStamina, stats.staminaRegen);
@@ -825,15 +938,17 @@ export class AshenGameEngine {
   }
 
   private clearActors(): void {
+    for(const actor of this.cast.values())actor.dispose();
+    this.cast.clear();
     for (const e of this.enemies) {
-      this.scene.remove(e.rig.root);
+      releaseObject(e.rig.root);this.scene.remove(e.rig.root);
       this.scene.remove(e.telegraphRing);
       e.telegraphRing.geometry.dispose();
       (e.telegraphRing.material as THREE.Material).dispose();
     }
     this.enemies = [];
     if (this.boss) {
-      this.scene.remove(this.boss.rig.root);
+      releaseObject(this.boss.rig.root);this.scene.remove(this.boss.rig.root);
       this.scene.remove(this.boss.telegraphRing);
       this.boss.telegraphRing.geometry.dispose();
       (this.boss.telegraphRing.material as THREE.Material).dispose();
@@ -850,6 +965,14 @@ export class AshenGameEngine {
 
   private loadBiome(biomeId: BiomeId, resetStats: boolean): void {
     this.clearActors();
+    this.impactRing.visible=false;
+    this.impactLight.intensity=this.impactLife=0;
+    this.pSpeed=this.pSpellCooldown=this.hitstopTimer=this.trauma=0;
+    this.bufLight=this.bufHeavy=this.bufDodge=this.bufParry=this.bufInteract=this.bufHeal=this.bufSpell=0;
+    this.slashArc.visible=true;
+    (this.slashArc.material as THREE.MeshBasicMaterial).opacity=0;
+    this.particles.forEach(p=>{p.life=0;});
+    this.audio.stopVoice();this.dialogue.clear();
     if (this.world) {
       this.scene.remove(this.world.group);
       this.world.dispose();
@@ -990,8 +1113,9 @@ export class AshenGameEngine {
       this.flasks = stats.maxFlasks;
     }
 
-    this.camPosCurrent.set(this.px, 4.2, this.pz + 8);
-    this.camTargetCurrent.set(this.px, 1.5, this.pz - 6);
+    this.stageCharacters();
+    this.camPosCurrent.set(this.px+.62, 2.6, this.pz + 5.2);
+    this.camTargetCurrent.set(this.px+.5, 1.8, this.pz);
   }
 
   private toggleLockOn(): void {
@@ -1115,7 +1239,8 @@ export class AshenGameEngine {
           nz = THREE.MathUtils.clamp(nz, -38, 34);
         }
       } else {
-        nx = THREE.MathUtils.clamp(nx, -26, 26);
+        const bound=nz > -6 ? 14.28-radius : Math.min(24,14+(-6-nz)*1.5-radius);
+        nx = THREE.MathUtils.clamp(nx, -bound,bound);
         nz = THREE.MathUtils.clamp(nz, -48, 36);
       }
     }
@@ -1158,9 +1283,14 @@ export class AshenGameEngine {
   private tick = () => {
     if (this.disposed) return;
     const now = performance.now();
+    if(this.mode==='title'||this.mode==='paused'||this.mode==='sanctuary'){
+      this.lastTime=now;
+      this.rafId=requestAnimationFrame(this.tick);
+      return;
+    }
     const rawDt = (now - this.lastTime) / 1000;
     this.lastTime = now;
-    const dt = Math.min(Math.max(rawDt, 0.001), 0.05);
+    const dt = Math.min(Math.max(rawDt, 0.001), this.compatibility?.085:.05);
     this.elapsed += dt;
 
     // Update shaders & flickering bonfire light even on title screen
@@ -1168,7 +1298,7 @@ export class AshenGameEngine {
       for (const s of this.world.animatedShaders) {
         s.uniforms.uTime.value = this.elapsed;
       }
-      this.world.bonfireLight.intensity = 6.2 + Math.sin(this.elapsed * 9.5) * 1.1 + Math.cos(this.elapsed * 17.2) * 0.6;
+      this.world.bonfireLight.intensity = 15.5 + Math.sin(this.elapsed * 9.5) * 1.1 + Math.cos(this.elapsed * 17.2) * 0.6;
       this.updateWeather(dt);
       // Spin collectible shrines gently
       for (const sh of this.world.shrines) {
@@ -1205,18 +1335,16 @@ export class AshenGameEngine {
       }
     }
 
-    if (this.mode === 'title') {
-      this.updateTitleCamera(dt);
-      this.animatePlayerIdle(dt);
-    } else if (this.mode === 'intro') {
-      this.updateIntroCinematic(dt);
+    const realTimeStep=Math.min(.4,rawDt);
+    if(this.mode==='intro'){
+      this.updateIntroCinematic(realTimeStep);
       this.animatePlayerIdle(dt);
     } else if (this.mode === 'boss_intro') {
-      this.updateBossIntroCinematic(dt);
+      this.updateBossIntroCinematic(realTimeStep);
       this.animatePlayerIdle(dt);
     } else if (this.mode === 'playing') {
       // Tick active dialogue subtitle & queue
-      const dequeued = this.dialogue.tick(dt, true);
+      const dequeued = this.dialogue.tick(realTimeStep, true);
       if (dequeued) {
         this.audio.playVoiceLine(dequeued.audioUrl);
         this.emitHud();
@@ -1226,6 +1354,7 @@ export class AshenGameEngine {
         this.hitstopTimer = Math.max(0, this.hitstopTimer - dt);
       } else {
         this.updatePlaying(dt);
+        if(this.hitstopTimer<=0)this.perform(dt);
       }
       // Adaptive orchestral music mood transitions (explore <-> combat <-> boss)
       if (this.boss?.active && this.boss.state !== 'dead') {
@@ -1251,6 +1380,15 @@ export class AshenGameEngine {
     }
     this.trauma = Math.max(0, this.trauma - dt * 1.85);
 
+    if(this.mode==='intro'||this.mode==='boss_intro')this.perform(dt);
+    if(this.world) this.world.fogGateMesh.visible=!!this.boss&&!this.boss.active&&this.boss.state!=='dead';
+    this.impactLight.intensity*=Math.exp(-dt*22);
+    if(this.impactLife>0){
+      this.impactLife=Math.max(0,this.impactLife-dt);
+      this.impactRing.scale.setScalar(.4+(1-this.impactLife/.52)*6.45);
+      this.impactRing.material.opacity=this.impactLife*.88;
+      this.impactRing.visible=this.impactLife>0;
+    }
     this.renderer.render(this.scene, this.camera);
 
     this.hudThrottle += dt;
@@ -1259,7 +1397,7 @@ export class AshenGameEngine {
       this.emitHud();
     }
 
-    if (this.isSoftwareGl) {
+    if (this.isSoftwareGl&&!this.compatibility) {
       this.afterDraw(this.tick);
     } else {
       this.rafId = requestAnimationFrame(this.tick);
@@ -1280,7 +1418,7 @@ export class AshenGameEngine {
         this.rafId = window.setTimeout(poll, 5);
       } else {
         if (sync) gl.deleteSync(sync);
-        this.rafId = window.setTimeout(cb, 80);
+        this.rafId = window.setTimeout(cb, 2);
       }
     };
     this.rafId = window.setTimeout(poll, 5);
@@ -1366,7 +1504,7 @@ export class AshenGameEngine {
     const t = Math.min(1, this.bossIntroElapsed / Math.max(0.5, this.bossIntroDuration));
     // Dramatic low-angle heroic arc revealing the boss & obsidian throne behind
     const ang = THREE.MathUtils.lerp(-0.55, 0.42, t);
-    const dist = THREE.MathUtils.lerp(11.5, 8.2, t);
+    const dist = THREE.MathUtils.lerp(9.6, 6.75, t);
     this.camera.position.set(
       b.x + Math.sin(ang) * dist,
       THREE.MathUtils.lerp(1.8, 3.3, t),
@@ -1383,6 +1521,7 @@ export class AshenGameEngine {
   }
 
   private animatePlayerIdle(dt: number): void {
+    this.wanderer?.player(dt,this.combatSM,0,false,0);
     this.playerRig.body.position.y = 0.98 + Math.sin(this.elapsed * 2.1) * 0.02;
     this.playerRig.rightArm.rotation.set(-0.22, 0, -0.15);
     this.playerRig.leftArm.rotation.set(-0.15, 0, 0.18);
@@ -1447,7 +1586,7 @@ export class AshenGameEngine {
       const s = p.scale * (p.life / p.maxLife);
       _dummy.position.set(p.x, p.y, p.z);
       _dummy.rotation.set(this.elapsed * 6 + i, this.elapsed * 4, 0);
-      _dummy.scale.setScalar(Math.max(0.01, s));
+      _dummy.scale.set(.23*s, .93*s,.23*s);
       _dummy.updateMatrix();
       this.particleMesh.setMatrixAt(i, _dummy.matrix);
       _color.setRGB(p.r, p.g, p.b);
@@ -1693,6 +1832,7 @@ export class AshenGameEngine {
     // Apply player transform before swept blade socket-to-tip hit trace
     this.playerRig.root.position.set(this.px, 0, this.pz);
     this.playerRig.root.rotation.y = this.pFacing;
+    this.wanderer?.player(dt,this.combatSM,this.pSpeed,moveLen>0,this.pHitFlashTimer);
     if (tickRes.hitWindowActive && spec && (state === 'light_attack' || state === 'heavy_attack')) {
       this.playerRig.root.updateMatrixWorld(true);
       this.checkPlayerMeleeHits(weapon, spec);
@@ -1797,8 +1937,10 @@ export class AshenGameEngine {
     // Swept weapon blade trace from hand socket to blade tip in world XZ
     _v3A.set(0, 0, 0);
     _v3B.set(0, Math.min(weapon.range * 0.92, 2.6), 0);
-    this.playerRig.weaponMount.localToWorld(_v3A);
-    this.playerRig.weaponMount.localToWorld(_v3B);
+    const hand=this.wanderer?.socket??this.playerRig.weaponMount;
+    hand.localToWorld(_v3A);
+    hand.localToWorld(_v3B);
+    if(this.wanderer)_v3B.sub(_v3A).normalize().multiplyScalar(weapon.range*.83).add(_v3A);
 
     const baseX = _v3A.x;
     const baseZ = _v3A.z;
@@ -1816,6 +1958,8 @@ export class AshenGameEngine {
 
     const hitsTarget = (tx: number, tz: number, hitRadius: number): boolean => {
       const rSq = hitRadius * hitRadius;
+      // A slow frame can straddle the blade's central crossing.
+      if(this.wanderer && pointToSegmentDistSqXZ(tx,tz,this.px,this.pz,fallbackTipX,fallbackTipZ)<=rSq*.61)return true;
       if (pointToSegmentDistSqXZ(tx, tz, baseX, baseZ, traceTipX, traceTipZ) <= rSq) {
         return true;
       }
@@ -1875,6 +2019,7 @@ export class AshenGameEngine {
     this.audio.playHit(amount > 70, isCrit);
     this.hitstopTimer = isCrit ? 0.07 : 0.038;
     this.trauma = Math.min(1, this.trauma + (isCrit ? 0.42 : 0.22));
+    this.impactLight.position.set(e.x,1.25,e.z);this.impactLight.intensity=13;
     this.spawnBurst(e.x, 1.3, e.z, isCrit ? 22 : 12, 1.0, isCrit ? 0.85 : 0.45, isCrit ? 0.2 : 0.16, 5.2);
 
     const screen = this.projectToScreen(e.x, 2.2, e.z);
@@ -1931,6 +2076,7 @@ export class AshenGameEngine {
     this.audio.playHit(true, isCrit);
     this.hitstopTimer = isCrit ? 0.075 : 0.04;
     this.trauma = Math.min(1, this.trauma + (isCrit ? 0.48 : 0.25));
+    this.impactLight.position.set(b.x,1.62,b.z);this.impactLight.intensity=27;
     this.spawnBurst(b.x, 2.2, b.z, isCrit ? 24 : 14, 1.0, isCrit ? 0.85 : 0.52, 0.25, 6.0);
 
     const screen = this.projectToScreen(b.x, 3.6, b.z);
@@ -2080,7 +2226,7 @@ export class AshenGameEngine {
 
       if (e.state === 'dead') {
         e.deadTimer -= dt;
-        e.rig.root.rotation.x = THREE.MathUtils.damp(e.rig.root.rotation.x, Math.PI * 0.48, 6, dt);
+        if(!this.art)e.rig.root.rotation.x = THREE.MathUtils.damp(e.rig.root.rotation.x, Math.PI * 0.48, 6, dt);
         e.rig.root.position.y = Math.max(-0.4, e.rig.root.position.y - dt * 0.6);
         e.rig.root.visible = e.deadTimer > 0;
         continue;
@@ -2171,7 +2317,7 @@ export class AshenGameEngine {
         e.state = nextState;
         if (nextState === 'windup') {
           e.stateTimer = e.archetype === 'vanguard' ? 0.68 : e.archetype === 'sorcerer' ? 0.72 : 0.52;
-          this.audio.playTelegraph();
+          this.audio.playTelegraph((-dx*Math.cos(this.camYaw)+dz*Math.sin(this.camYaw))/Math.max(1,dist),dist);
         } else if (nextState === 'chase') {
           const targetFacing = Math.atan2(dx, dz);
           e.facing += computeAngleDelta(e.facing, targetFacing) * Math.min(1, dt * 8);
@@ -2227,7 +2373,7 @@ export class AshenGameEngine {
 
     if (b.state === 'dead') {
       b.deadTimer -= dt;
-      b.rig.root.rotation.x = THREE.MathUtils.damp(b.rig.root.rotation.x, Math.PI * 0.48, 3.5, dt);
+      if(!this.art || this.world?.biome.id==="abyssal_coast")b.rig.root.rotation.x = THREE.MathUtils.damp(b.rig.root.rotation.x, Math.PI * 0.48, 3.5, dt);
       b.rig.root.position.y = Math.max(-1.0, b.rig.root.position.y - dt * 0.8);
       b.rig.root.visible = b.deadTimer > 0;
       return;
@@ -2279,6 +2425,10 @@ export class AshenGameEngine {
       if (!b.attackHitDone && b.stateTimer < 0.3) {
         b.attackHitDone = true;
         if (b.attackPattern === 'slam' || b.attackPattern === 'nova') {
+          this.impactLife=.52;
+          this.impactRing.material.color.set(b.def.emissiveColor);
+          this.impactRing.position.set(b.x,.1,b.z);
+          this.impactLight.position.set(b.x,1.1,b.z);this.impactLight.intensity=88;
           this.audio.playBossSlam();
           this.trauma = Math.min(1, this.trauma + 0.65);
           const rad = b.attackPattern === 'nova' ? 7.8 : 5.8;
@@ -2343,7 +2493,7 @@ export class AshenGameEngine {
         const r = Math.random();
         b.attackPattern = r < 0.45 ? 'sweep' : r < 0.8 ? 'slam' : 'nova';
         b.stateTimer = b.attackPattern === 'sweep' ? 0.62 : 0.88;
-        this.audio.playTelegraph();
+        this.audio.playTelegraph((-dx*Math.cos(this.camYaw)+dz*Math.sin(this.camYaw))/Math.max(1,dist),dist);
       }
     }
 
@@ -2418,9 +2568,11 @@ export class AshenGameEngine {
       this.camYaw = Math.atan2(this.px - lockPos.x, this.pz - lockPos.z);
     }
 
-    const desiredTargetX = lockPos ? THREE.MathUtils.lerp(this.px, lockPos.x, 0.35) : this.px;
-    const desiredTargetY = lockPos ? THREE.MathUtils.lerp(1.85, lockPos.y, 0.35) : 2.15;
-    const desiredTargetZ = lockPos ? THREE.MathUtils.lerp(this.pz, lockPos.z, 0.35) : this.pz;
+    const offset=lockPos?Math.min(1.41,this.camera.aspect*.84):Math.min(.71,this.camera.aspect*.46);
+    const sideX=offset*Math.cos(this.camYaw),sideZ=-offset*Math.sin(this.camYaw);
+    const desiredTargetX = lockPos ? THREE.MathUtils.lerp(this.px, lockPos.x, 0.35)+sideX*.29 : this.px+sideX;
+    const desiredTargetY = lockPos ? THREE.MathUtils.lerp(1.75, lockPos.y, 0.35) : 1.82;
+    const desiredTargetZ = lockPos ? THREE.MathUtils.lerp(this.pz, lockPos.z, 0.35)+sideZ*.29 : this.pz+sideZ;
 
     const horizDist = Math.cos(this.camPitch) * this.camDist;
     const desiredCamX = this.px + Math.sin(this.camYaw) * horizDist;
@@ -2428,7 +2580,22 @@ export class AshenGameEngine {
     const desiredCamZ = this.pz + Math.cos(this.camYaw) * horizDist;
 
     const k = 1 - Math.exp(-9.5 * dt);
-    _v3B.set(desiredCamX, desiredCamY, desiredCamZ);
+    _v3B.set(desiredCamX+sideX, desiredCamY, desiredCamZ+sideZ);
+    if(this.world?.biome.id!=='abyssal_coast'&&_v3B.z>-6)_v3B.x=THREE.MathUtils.clamp(_v3B.x,-14.45,14.45);
+    _v3B.z=THREE.MathUtils.clamp(_v3B.z,-46,49);
+    if(this.world){
+      const dx=_v3B.x-this.px,dz=_v3B.z-this.pz;
+      const d=Math.max(.001,Math.hypot(dx,dz));
+      let free=d;
+      for(const o of this.world.obstacles){
+        const x=o.x-this.px,z=o.z-this.pz;
+        const axis=(x*dx+z*dz)/d;
+        const margin=o.radius+.22,perpSq=x*x+z*z-axis*axis;
+        if(axis<=0||perpSq>margin*margin||axis>d+margin)continue;
+        free=Math.min(free,Math.max(1.7,axis-Math.sqrt(margin*margin-perpSq)));
+      }
+      if(free<d){_v3B.x=this.px+dx*free/d;_v3B.z=this.pz+dz*free/d;_v3B.y+=.21*(d-free);}
+    }
     this.camPosCurrent.lerp(_v3B, k);
     _v3A.set(desiredTargetX, desiredTargetY, desiredTargetZ);
     this.camTargetCurrent.lerp(_v3A, k);
@@ -2555,6 +2722,7 @@ export class AshenGameEngine {
     cancelAnimationFrame(this.rafId);
     clearTimeout(this.rafId);
     this.resizeObserver.disconnect();
+    window.removeEventListener('pointerdown',this.menuAudio);
     window.removeEventListener('keydown', this.onKeyDown);
     window.removeEventListener('keyup', this.onKeyUp);
     window.removeEventListener('blur', this.onWindowBlur);
@@ -2567,6 +2735,12 @@ export class AshenGameEngine {
     dom.removeEventListener('wheel', this.onWheel);
     this.clearActors();
     this.world?.dispose();
+    this.wanderer?.dispose();
+    releaseObject(this.playerRig.root);
+    if(this.art)disposeRealm(this.art);
+    this.environment?.dispose();
+    this.particleMesh.dispose();this.particleMesh.geometry.dispose();(this.particleMesh.material as THREE.Material).dispose();
+    this.impactRing.material.dispose();this.impactRing.geometry.dispose();
     this.textures.dispose();
     this.audio.dispose();
     this.renderer.dispose();

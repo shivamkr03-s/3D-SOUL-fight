@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+
 import type { HudSnapshot, VoiceLanguage } from '../game/types';
 
 interface CinematicOverlayProps {
@@ -23,17 +23,6 @@ export function CinematicOverlay({
   language,
   onSkip,
 }: CinematicOverlayProps) {
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ') {
-        e.preventDefault();
-        onSkip();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [onSkip]);
-
   const isIntro = mode === 'intro';
   const sceneMeta = INTRO_SCENES[Math.min(INTRO_SCENES.length - 1, Math.max(0, hud.introSceneIndex))];
   const d = hud.activeDialogue;

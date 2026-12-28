@@ -103,6 +103,7 @@ export default function App() {
   const [hud, setHud] = useState<HudSnapshot>(INITIAL_HUD);
   const [sanctuaryTab, setSanctuaryTab] = useState('character');
   const [webglError, setWebglError] = useState(false);
+  const [artReady,setArtReady] = useState<boolean|null>(null);
 
   const persistSave = (next: SaveState) => {
     try {
@@ -129,6 +130,8 @@ export default function App() {
         prevModeRef.current = 'playing';
         if (tab) setSanctuaryTab(tab);
       },
+      onSettingsChange: handleUpdateSettings,
+      onArtReady: setArtReady,
       onWebglError: () => setWebglError(true),
     });
     engineRef.current = engine;
@@ -169,7 +172,7 @@ export default function App() {
     const fresh = createInitialSaveState();
     setSave(fresh);
     persistSave(fresh);
-    engineRef.current?.applySaveFromUI(fresh, true);
+    engineRef.current?.startNewJourney(fresh);
     engineRef.current?.startOpeningCinematic();
   };
 
@@ -179,7 +182,7 @@ export default function App() {
 
   const handleWatchIntro = () => {
     prevModeRef.current = 'playing';
-    engineRef.current?.startOpeningCinematic();
+    engineRef.current?.startOpeningCinematic(true);
   };
 
   const handleTravel = (biomeId: BiomeId) => {
@@ -196,7 +199,7 @@ export default function App() {
     };
     setSave(next);
     persistSave(next);
-    engineRef.current?.applySaveFromUI(next, true);
+    engineRef.current?.startNewJourney(next);
     engineRef.current?.startPlaying();
   };
 
@@ -229,6 +232,8 @@ export default function App() {
         className="fixed inset-0 w-full h-full"
       />
 
+      {artReady===null&&mode!=='title'&&mode!=='sanctuary'&&<div className="absolute inset-0 z-40 grid place-items-center bg-[#0b0b0e] text-[#eed298] font-display tracking-[.18em]">Entering Aethoria…</div>}
+      {artReady===false&&mode==='title'&&<div className="fixed bottom-5 right-6 z-40 text-sm text-amber-100">Lightweight models active</div>}
       {mode === 'title' && (
         <TitleScreen
           hasSave={hasSave}
@@ -296,7 +301,7 @@ export default function App() {
             const fresh = createInitialSaveState();
             setSave(fresh);
             persistSave(fresh);
-            engineRef.current?.applySaveFromUI(fresh, true);
+            engineRef.current?.startNewJourney(fresh);
           }}
         />
       )}

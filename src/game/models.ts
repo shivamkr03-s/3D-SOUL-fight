@@ -71,9 +71,10 @@ function makeGothicStoneMat(textures: GameTextureSet, tint: string): THREE.MeshS
     normalMap: textures.gothicWallNormal,
     normalScale: new THREE.Vector2(1.15, 1.15),
     roughnessMap: textures.stoneRough,
+    aoMap:textures.stoneRough,
     roughness: 0.9,
     metalness: 0.05,
-    color: tint,
+    color: new THREE.Color(tint).lerp(new THREE.Color('#e7ddcb'), .49),
     envMapIntensity: 0.32,
   });
 }
@@ -1070,7 +1071,7 @@ export function buildBonfire(textures: GameTextureSet): {
   // Irregular jagged ring of weathered hearth stones
   for (let i = 0; i < 10; i++) {
     const a = (i / 10) * Math.PI * 2;
-    const stone = new THREE.Mesh(new THREE.DodecahedronGeometry(0.34 + (i % 3) * 0.08, 0), stoneMat);
+    const stone = new THREE.Mesh(new THREE.DodecahedronGeometry(0.34 + (i % 3) * 0.08, 1), stoneMat);
     stone.position.set(Math.cos(a) * 1.18, 0.16, Math.sin(a) * 1.18);
     stone.scale.set(1.2, 0.65, 1.0);
     stone.rotation.set(i * 0.4, a, i * 0.3);
@@ -1119,6 +1120,8 @@ export function buildBonfire(textures: GameTextureSet): {
   const light = new THREE.PointLight('#ff7e29', 6.0, 16, 1.7);
   light.position.set(0, 1.55, 0);
   group.add(light);
+  const halo=new THREE.Sprite(new THREE.SpriteMaterial({map:textures.softGlow,color:0xff6719,transparent:true,opacity:.55,blending:THREE.AdditiveBlending,depthWrite:false}));
+  halo.scale.set(4.6,3.9,1);halo.position.set(0,1.16,0);group.add(halo);
 
   return { group, flameMat, light };
 }
@@ -1379,7 +1382,7 @@ export function buildTatteredBanner(textures: GameTextureSet, colorHex = '#59161
   const g = new THREE.Group();
   const poleMat = makeArmorMat(textures, '#2b2c31', 0.85, 0.48);
   const clothMat = new THREE.MeshStandardMaterial({
-    color: colorHex,
+    color: new THREE.Color(colorHex).offsetHSL(0, .08,.19),
     map: textures.clothMap,
     roughness: 0.92,
     side: THREE.DoubleSide,
@@ -1447,6 +1450,8 @@ export function buildBrazier(textures: GameTextureSet, colorHex = '#ff7218'): {
     f.rotation.y = (i * Math.PI) / 2;
     group.add(f);
   }
+  const halo=new THREE.Sprite(new THREE.SpriteMaterial({map:textures.softGlow,color:colorHex,transparent:true,opacity:.56,blending:THREE.AdditiveBlending,depthWrite:false}));
+  halo.scale.set(3.3,2.7,1);halo.position.set(0,2,0);group.add(halo);
   return { group, flameMat };
 }
 
@@ -1728,6 +1733,19 @@ export function buildObsidianThrone(textures: GameTextureSet): {
     group.add(spire);
   });
 
+  const shoulder=new THREE.TorusGeometry(1.16,.048,7,48);
+  const crest = new THREE.Mesh(shoulder,goldTrim);crest.position.set(0,6.49,-1.08);group.add(crest);
+  for(let j=-3;j<=3;j++){
+    const rise=6.4-Math.abs(j)*.75;
+    const fin=new THREE.Mesh(new THREE.CylinderGeometry(.047,.08,rise,9),goldTrim);
+    fin.position.set(j*.43,2.34+rise*.5,-1.05);group.add(fin);
+    const head=new THREE.Mesh(new THREE.OctahedronGeometry(.16,0),goldTrim);
+    head.position.set(j*.43,2.34+rise,-1.05);head.scale.y=2.92;group.add(head);
+  }
+  for(const x of [-3.62,3.62]){
+    const light=new THREE.PointLight('#ff7625',24,11,1.65);
+    light.position.set(x,3.36,.32);group.add(light);
+  }
   // Twin colossal flanking fire braziers
   const flameMats: THREE.ShaderMaterial[] = [];
   [-4.4, 4.4].forEach((bx) => {

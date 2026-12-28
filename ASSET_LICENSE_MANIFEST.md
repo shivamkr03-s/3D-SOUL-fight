@@ -1,6 +1,20 @@
 # ASHEN REALM — Asset License Manifest
 
-All assets bundled in this repository are **original / generated for this project** with no proprietary commercial game files or copyrighted dialogue copied.
+## V5 game build
+
+The character and environment pack is integrated in the playable build. The model licences remain with the suppliers. Source releases omit the restricted archive, source meshes, animation packs, character textures and build caches. The project's reference screenshots are excluded from the playable release.
+
+| Content | Origin | Usage |
+| --- | --- | --- |
+| Armoured knight, goblin, witch, weapons and motion clips | [Bento Pack knight](https://darkplates.itch.io/dark-fantasy-knight-free), [goblin](https://darkplates.itch.io/dark-fantasy-goblin-free), [witch](https://darkplates.itch.io/dark-fantasy-witch-free) | Direct game licence, packed end product only. The creator reports generative tools and third-party motions. |
+| Drowned Bellwarden, Graft Aurochs, Ossuary Regent | [The Eightfold Archive](https://darkplates.itch.io/the-eightfold-archive) by Bento Models | Commercial asset licence v1.0, integrated gameplay only. No model redistribution. |
+| Statue, tree trunk, mossy rocks, cliff, castle door, hammer, fern and fir | [Poly Haven](https://polyhaven.com/) | CC0. Asset IDs in the build script. |
+| Mossy cobblestone, castle brick, medieval blocks and Bellapais Abbey Ruins radiance | [Poly Haven](https://polyhaven.com/) | CC0. Three sets of colour, normal and packed material maps plus the HDR environment. |
+| Sovereign menu artwork | Original AI-generated image for this project | Title artwork only. All combat frames use the 3D engine. |
+| Last Vigil | Original instrumental generated with OpenAI Sound for this game | Music bus with volume changes during encounters and dialogue |
+| UI libraries | React, React DOM, Three.js, Lucide, meshoptimizer, Cinzel, Source Serif 4 and JetBrains Mono | See the bundled licence notices, including the font licences. |
+
+## Existing project assets and fallback systems
 
 | Asset | Location | Source / License |
 | --- | --- | --- |
@@ -15,7 +29,7 @@ All assets bundled in this repository are **original / generated for this projec
 | Gnarled Oak Bark PBR Albedo | `/src/assets/images/tex_forest_bark_*.jpg` | Original generated image asset for this project |
 | Woven Crimson Wool Cloth PBR Albedo | `/src/assets/images/tex_cloth_banner_*.jpg` | Original generated image asset for this project |
 | Normal & Roughness Maps | Runtime offscreen canvas in `/src/game/textures.ts` | Procedural derivation from project albedo maps |
-| 3D Characters, NPCs, Bosses, Throne, Shipwrecks | `/src/game/models.ts`, `/src/game/world.ts` | Original procedural Three.js geometry (incl. Lyra, Forgotten Blacksmith, Obsidian Throne, Abyssal shipwrecks, fallen knight relics) |
+| Fallback characters, throne and shipwrecks | `/src/game/models.ts`, `/src/game/world.ts` | Original procedural Three.js geometry (incl. Lyra, Forgotten Blacksmith, Obsidian Throne, Abyssal shipwrecks, fallen knight relics) |
 | GLSL Shaders (Sky, Lava, Ocean, Fire, Mist, Rays) | `/src/game/shaders.ts` | Original project GLSL code |
 | Adaptive 5-Bus Score, Ambience & SFX | `/src/game/audio.ts` | Original Web Audio synthesis (master, ducked voice, orchestral score, biome ambience, SFX) |
 | UE 5.4 C++ Project Scaffold | `/unreal/AshenRealm/` | Original project source code (Apache-2.0 compatible) |

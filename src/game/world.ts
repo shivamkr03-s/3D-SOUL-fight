@@ -1,3 +1,4 @@
+import { stoneUV } from './scenery';
 import * as THREE from 'three';
 import { BIOMES, BOSSES } from './catalog';
 import {
@@ -98,10 +99,10 @@ export function buildBiomeWorld(
 
   // 2. Three-point cinematic warm/cool lighting rig (1 shadow-casting directional key)
   const sunLight = new THREE.DirectionalLight(biome.sunColor, biome.sunIntensity);
-  sunLight.position.set(16, 32, -48);
+  sunLight.position.set(17, 34, -49);
   sunLight.castShadow = true;
   sunLight.shadow.mapSize.set(2048, 2048);
-  const d = 52;
+  const d = 42;
   sunLight.shadow.camera.left = -d;
   sunLight.shadow.camera.right = d;
   sunLight.shadow.camera.top = d;
@@ -112,16 +113,19 @@ export function buildBiomeWorld(
   sunLight.shadow.normalBias = 0.025;
   group.add(sunLight);
 
-  const hemiLight = new THREE.HemisphereLight(biome.hemiSky, biome.hemiGround, biome.hemiIntensity * 0.92);
+  const hemiLight = new THREE.HemisphereLight(biome.hemiSky, biome.hemiGround, biome.hemiIntensity * 1.16);
   group.add(hemiLight);
 
   const rimLight = new THREE.DirectionalLight(biome.rimColor, 1.05);
   rimLight.position.set(-24, 18, 26);
   group.add(rimLight);
+  const counter=new THREE.DirectionalLight(biome.rimColor,.74);
+  counter.position.set(23,10,18);group.add(counter);
+  sunLight.shadow.radius=2.3;
 
   // 3. Natural extended terrain extending into horizon fog
   const outerGround = new THREE.Mesh(
-    new THREE.CircleGeometry(220, 48),
+    new THREE.PlaneGeometry(180,180,30,30),
     new THREE.MeshStandardMaterial({
       map: textures.ashMap,
       bumpMap: textures.stoneBump,
@@ -135,23 +139,33 @@ export function buildBiomeWorld(
   outerGround.rotation.x = -Math.PI / 2;
   outerGround.position.y = -0.04;
   outerGround.receiveShadow = true;
+  outerGround.visible=biomeId!=='abyssal_coast';
   group.add(outerGround);
 
   // Courtyard cobblestone arena & path with real Sobel normal & roughness variation
   const arenaMat = new THREE.MeshStandardMaterial({
     map: textures.cobbleMap,
     normalMap: textures.cobbleNormal,
-    normalScale: new THREE.Vector2(1.25, 1.25),
+    normalScale: new THREE.Vector2(1.04, 1.04),
     roughnessMap: textures.cobbleRough,
-    roughness: biomeId === 'frozen_kingdom' ? 0.5 : biomeId === 'abyssal_coast' ? 0.42 : 0.88,
+    aoMap: textures.cobbleRough, aoMapIntensity: .9,
+    roughness: biomeId === 'frozen_kingdom' ? 0.5 : biomeId === 'abyssal_coast' ? 0.42 : 0.76,
     metalness: biomeId === 'frozen_kingdom' ? 0.14 : 0.06,
-    color: biomeId === 'forgotten_kingdom' ? '#6d727c' : biomeId === 'frozen_kingdom' ? '#9cb0c2' : biome.stoneTint,
-    envMapIntensity: 0.34,
+    color: biomeId === 'forgotten_kingdom' ? '#aaaeb4' : biomeId === 'frozen_kingdom' ? '#e2ecfa' : biome.groundTint,
+    envMapIntensity: 0.55,
     polygonOffset: true,
     polygonOffsetFactor: -1,
     polygonOffsetUnits: -1,
   });
 
+  if(biomeId==='infernal_forge'){
+    arenaMat.color.set('#604d47');
+    arenaMat.roughness=.86;
+  }
+  if(biomeId==='frozen_kingdom'){
+    arenaMat.color.set('#f7ffff').multiplyScalar(1.45);arenaMat.normalScale.setScalar(.38);
+    arenaMat.emissive.set('#172737');arenaMat.roughness=.36;
+  }
   // Stone curb trim lining walkway edges
   const curbMat = new THREE.MeshStandardMaterial({
     map: textures.gothicWallMap,
@@ -162,7 +176,7 @@ export function buildBiomeWorld(
   });
 
   // Main walkway connecting bonfire (south) to boss throne (north)
-  const walkway = new THREE.Mesh(new THREE.PlaneGeometry(14, 68), arenaMat);
+  const walkway = new THREE.Mesh(new THREE.PlaneGeometry(14,68,14,68), arenaMat);
   walkway.rotation.x = -Math.PI / 2;
   walkway.position.set(0, 0.0, 2);
   walkway.receiveShadow = true;
@@ -178,14 +192,14 @@ export function buildBiomeWorld(
   });
 
   // Grand circular boss sanctuary disc
-  const bossArenaDisc = new THREE.Mesh(new THREE.CircleGeometry(23, 40), arenaMat);
+  const bossArenaDisc = new THREE.Mesh(new THREE.RingGeometry(0,23,64,18), arenaMat);
   bossArenaDisc.rotation.x = -Math.PI / 2;
   bossArenaDisc.position.set(0, 0.02, biome.bossSpawnPos.z + 2);
   bossArenaDisc.receiveShadow = true;
   group.add(bossArenaDisc);
 
   // Starting courtyard disc around bonfire
-  const spawnDisc = new THREE.Mesh(new THREE.CircleGeometry(15, 36), arenaMat);
+  const spawnDisc = new THREE.Mesh(new THREE.RingGeometry(0,15,54,12), arenaMat);
   spawnDisc.rotation.x = -Math.PI / 2;
   spawnDisc.position.set(0, 0.02, biome.bonfirePos.z);
   spawnDisc.receiveShadow = true;
@@ -227,24 +241,32 @@ export function buildBiomeWorld(
   const fogGatePos = { x: 0, z: biome.bossSpawnPos.z + 20 };
   const mainArch = buildGothicArch(textures, biome.stoneTint, 12.5, 13.5);
   mainArch.position.set(fogGatePos.x, 0, fogGatePos.z);
-  group.add(mainArch);
+  mainArch.scale.set(1, .73, 1); group.add(mainArch);
   obstacles.push({ x: -6.2, z: fogGatePos.z, radius: 1.4 });
   obstacles.push({ x: 6.2, z: fogGatePos.z, radius: 1.4 });
 
   const bossDef = BOSSES[biome.bossId];
   const fogGateMat = createFogGateShaderMaterial(bossDef?.emissiveColor ?? '#e0ba68');
   animatedShaders.push(fogGateMat);
-  const fogGateMesh = new THREE.Mesh(new THREE.PlaneGeometry(11.0, 13.5), fogGateMat);
-  fogGateMesh.position.set(fogGatePos.x, 6.75, fogGatePos.z);
+  const fogGateMesh = new THREE.Mesh(new THREE.PlaneGeometry(11.0, 10.5), fogGateMat);
+  fogGateMesh.position.set(fogGatePos.x, 5.25, fogGatePos.z);
   group.add(fogGateMesh);
 
   // 6. Monumental Ruined Gothic Cathedral Facade framing the skyline behind the boss throne
+  if(biomeId==='forgotten_kingdom'||biomeId==='frozen_kingdom'){
   const cathedral = buildGothicCathedralFacade(
     textures,
-    biomeId === 'frozen_kingdom' ? '#8c9fb0' : biomeId === 'infernal_forge' ? '#433530' : '#636872'
+    biomeId === 'frozen_kingdom' ? '#8c9fb0' : '#636872'
   );
   cathedral.position.set(0, 0, biome.bossSpawnPos.z - 25);
+  cathedral.scale.set(1.06,.78,1);
+  if(biomeId==='frozen_kingdom'){
+    cathedral.position.set(11,1,biome.bossSpawnPos.z-42);
+    cathedral.rotation.y=-.4;
+    cathedral.scale.y=1.19;
+  }
   group.add(cathedral);
+  }
 
   // Iconic Obsidian Gothic Throne flanked by blazing braziers behind the Final Sovereign
   if (biomeId === 'forgotten_kingdom') {
@@ -256,7 +278,7 @@ export function buildBiomeWorld(
   }
 
   // Flanking ruined nave walls enclosing the courtyard approach (eliminates empty flat horizon!)
-  if (biomeId !== 'abyssal_coast') {
+  if (biomeId !== 'abyssal_coast' && biomeId !== 'whispering_forest') {
     [-16.5, 16.5].forEach((wx) => {
       const sideWall = buildCathedralSideWall(textures, biome.stoneTint, 34, 9.5);
       sideWall.position.set(wx, 0, 12);
@@ -267,7 +289,7 @@ export function buildBiomeWorld(
   // 7. Volumetric god-ray light shafts & drifting ground mist for true atmospheric depth
   const shaftColor =
     biomeId === 'frozen_kingdom' ? '#9ee0ff' : biomeId === 'whispering_forest' ? '#a6f0b0' : '#ffb96e';
-  const shaftMat = createLightShaftMaterial(shaftColor, biomeId === 'forgotten_kingdom' ? 0.085 : 0.065);
+  const shaftMat = createLightShaftMaterial(shaftColor, biomeId === 'forgotten_kingdom' ? 0.14 : 0.12);
   animatedShaders.push(shaftMat);
   [
     { x: -4.5, z: 4, rotZ: -0.26, h: 24, w: 6.5 },
@@ -281,8 +303,8 @@ export function buildBiomeWorld(
   });
 
   const mistMat = createGroundMistMaterial(
-    biomeId === 'infernal_forge' ? '#4f291c' : biomeId === 'frozen_kingdom' ? '#9cb7c9' : '#585c68',
-    0.16
+    biomeId === 'infernal_forge' ? '#4f291c' : biomeId === 'frozen_kingdom' ? '#9cb7c9' : '#a8adb7',
+    0.23
   );
   animatedShaders.push(mistMat);
   [
@@ -322,14 +344,14 @@ export function buildBiomeWorld(
   }
 
   // Localized warm ember glow near entrance braziers for realistic floor reflections
-  const entryGlowL = new THREE.PointLight(brazierColor, 5.5, 14, 1.8);
+  const entryGlowL = new THREE.PointLight(brazierColor, 18.5, 14, 1.8);
   entryGlowL.position.set(-6.2, 2.2, 14);
-  const entryGlowR = new THREE.PointLight(brazierColor, 5.5, 14, 1.8);
+  const entryGlowR = new THREE.PointLight(brazierColor, 18.5, 14, 1.8);
   entryGlowR.position.set(6.2, 2.2, 14);
   group.add(entryGlowL, entryGlowR);
 
   // 9. Arena colonnade ring + rubble piles + gnarled dead trees
-  const ringCount = 12;
+  const ringCount=biomeId==='abyssal_coast'?0:biomeId==='whispering_forest'?6:12;
   for (let i = 0; i < ringCount; i++) {
     const angle = (i / ringCount) * Math.PI * 2;
     if (Math.cos(angle) > 0.78 && Math.abs(Math.sin(angle)) < 0.45) continue;
@@ -357,7 +379,7 @@ export function buildBiomeWorld(
   ].forEach((rp) => {
     const pile = buildRubblePile(textures, biome.stoneTint, rp.seed);
     pile.position.set(rp.x, 0, rp.z);
-    group.add(pile);
+    pile.name="old_rubble";group.add(pile);
   });
 
   if (biomeId !== 'abyssal_coast' && biomeId !== 'infernal_forge') {
@@ -370,7 +392,7 @@ export function buildBiomeWorld(
       const tree = buildDeadTree(textures, t.h);
       tree.position.set(t.x, 0, t.z);
       tree.rotation.y = t.rot;
-      group.add(tree);
+      tree.name="old_tree"; group.add(tree);
     });
   }
 
@@ -391,7 +413,7 @@ export function buildBiomeWorld(
     color: biomeId === 'forgotten_kingdom' ? '#494e56' : biome.stoneTint,
     roughness: biomeId === 'frozen_kingdom' ? 0.36 : 0.94,
     metalness: biomeId === 'frozen_kingdom' ? 0.14 : 0.04,
-    flatShading: true,
+    flatShading: false,
     envMapIntensity: 0.28,
   });
   const rockCount = 46;
@@ -421,7 +443,7 @@ export function buildBiomeWorld(
   rockInst.instanceMatrix.needsUpdate = true;
   if (rockInst.instanceColor) rockInst.instanceColor.needsUpdate = true;
   rockInst.computeBoundingSphere();
-  group.add(rockInst);
+  rockInst.visible=false;group.add(rockInst);
 
   // Biome-specific showcase features
   if (biomeId === 'infernal_forge') {
@@ -436,6 +458,12 @@ export function buildBiomeWorld(
     const forgeGlow = new THREE.PointLight('#ff5a1f', 26, 60, 1.4);
     forgeGlow.position.set(0, 8, -22);
     group.add(forgeGlow);
+    const pool=new THREE.Mesh(new THREE.PlaneGeometry(90,42,28,16),lavaMat);
+    pool.position.set(0,.03,biome.bossSpawnPos.z-42);pool.rotation.x=-Math.PI/2;group.add(pool);
+    for(const x of [-15.7,-6.81,9.33,16.42]){
+      const fall=new THREE.Mesh(new THREE.PlaneGeometry(Math.abs(x)>10?2.7:1.25,24,5,14),lavaMat);
+      fall.position.set(x,9.8,biome.bossSpawnPos.z-27-Math.abs(x)*.15);group.add(fall);
+    }
   } else if (biomeId === 'whispering_forest') {
     // Dense grove of gnarled multi-branch oak trunks surrounding the sanctuary
     for (let i = 0; i < 18; i++) {
@@ -447,12 +475,12 @@ export function buildBiomeWorld(
       const tree = buildDeadTree(textures, 9 + (i % 4) * 2.2);
       tree.position.set(tx, 0, tz);
       tree.rotation.y = a;
-      group.add(tree);
+      tree.name="old_tree"; group.add(tree);
     }
   } else if (biomeId === 'frozen_kingdom') {
-    const iceGeo = new THREE.ConeGeometry(1.8, 14.0, 5);
+    const iceGeo = new THREE.CylinderGeometry(.26,2.8,16,6,4);
     const iceMat = new THREE.MeshStandardMaterial({
-      color: '#a7dcf2',
+      map:textures.masonryMap,normalMap:textures.masonryNormal,normalScale:new THREE.Vector2(.68,.68),color: '#a7dcf2',
       emissive: new THREE.Color('#235578'),
       emissiveIntensity: 0.28,
       roughness: 0.14,
@@ -462,9 +490,12 @@ export function buildBiomeWorld(
     const spires = new THREE.InstancedMesh(iceGeo, iceMat, spireCount);
     for (let i = 0; i < spireCount; i++) {
       const a = (i / spireCount) * Math.PI * 2;
-      const r = 28 + (i % 3) * 9;
-      dummy.position.set(Math.cos(a) * r, 5.2 + (i % 4), Math.sin(a) * r - 6);
-      dummy.rotation.set((i % 3 - 1) * 0.2, a, (i % 2 - 0.5) * 0.24);
+      const r = 28 + (i % 3) * 6;
+      const originalX=Math.cos(a)*r,z=Math.sin(a)*r-22;
+      const clear=z>-9?18:Math.sqrt(Math.max(0,26*26-(z+26)*(z+26)));
+      const x=Math.sign(originalX||1)*Math.max(Math.abs(originalX),clear+2.4);
+      dummy.position.set(x,5.2+(i%4),z);
+      dummy.rotation.set((i % 3 - 1) * 0.2, a, (i % 2 - 0.5) * 0.62);
       dummy.scale.set(0.85 + (i % 3) * 0.35, 0.9 + (i % 4) * 0.28, 0.85 + (i % 3) * 0.35);
       dummy.updateMatrix();
       spires.setMatrixAt(i, dummy.matrix);
@@ -475,9 +506,9 @@ export function buildBiomeWorld(
   } else if (biomeId === 'abyssal_coast') {
     const oceanMat = createOceanShaderMaterial();
     animatedShaders.push(oceanMat);
-    const ocean = new THREE.Mesh(new THREE.PlaneGeometry(280, 280, 48, 48), oceanMat);
+    const ocean = new THREE.Mesh(new THREE.PlaneGeometry(280, 280, 128, 128), oceanMat);
     ocean.rotation.x = -Math.PI / 2;
-    ocean.position.y = -0.35;
+    ocean.position.y = -0.47;
     group.add(ocean);
 
     const pier = new THREE.Mesh(new THREE.BoxGeometry(16, 1.4, 72), curbMat);
@@ -491,9 +522,12 @@ export function buildBiomeWorld(
 
     const wreckB = buildShipwreck(textures);
     wreckB.scale.setScalar(0.85);
-    wreckB.position.set(-24, -0.6, -24);
+    wreckB.position.set(-13, -0.6, -47);
     wreckB.rotation.set(-0.14, -0.65, 0.22);
     group.add(wreckB);
+    const farShip=buildShipwreck(textures);
+    farShip.rotation.set(.05,-.82,.38);farShip.scale.setScalar(1.36);
+    farShip.position.set(17,-1.25,-59);group.add(farShip);
   }
 
   // 11. Loot / Upgrade Shrines inside each region
@@ -588,8 +622,22 @@ export function buildBiomeWorld(
   const weatherPoints = new THREE.Points(weatherGeo, weatherMat);
   group.add(weatherPoints);
 
+  // Carry a single world-aligned cobblestone grid across every intersecting floor.
+  for(const surface of [walkway,bossArenaDisc,spawnDisc]){
+    const {position,uv}=surface.geometry.attributes;
+    for(let i=0;i<position.count;i++)uv.setXY(i,(position.getX(i)+surface.position.x)/4.8,(position.getY(i)-surface.position.z)/4.8);
+  }
+  group.traverse(o=>{
+    if(!(o instanceof THREE.Mesh)||!o.material||o.material.map!==textures.gothicWallMap)return;
+    if(o.geometry instanceof THREE.BoxGeometry || o.geometry instanceof THREE.ExtrudeGeometry)stoneUV(o.geometry,3.5);
+    o.receiveShadow=true;
+  });
   const dispose = () => {
+    sunLight.shadow.dispose();
     group.traverse((obj) => {
+      if(obj instanceof THREE.InstancedMesh)obj.dispose();
+      if(obj instanceof THREE.Sprite)obj.material.dispose();
+      if(obj.userData.libraryGeometry)return;
       if ((obj as THREE.Mesh).isMesh) {
         const m = obj as THREE.Mesh;
         m.geometry?.dispose();

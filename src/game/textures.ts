@@ -1,20 +1,23 @@
 import * as THREE from 'three';
 
-const COBBLE_URL = '/src/assets/images/tex_stone_cobble_1798391585416.jpg';
-const MASONRY_URL = '/src/assets/images/tex_ruined_masonry_1798391586143.jpg';
-const ASH_URL = '/src/assets/images/tex_ash_ground_1798391585349.jpg';
-const ARMOR_URL = '/src/assets/images/tex_armor_steel_1798393745463.jpg';
-const GOTHIC_WALL_URL = '/src/assets/images/tex_gothic_wall_1798393743941.jpg';
-const BARK_URL = '/src/assets/images/tex_forest_bark_1798393745365.jpg';
-const CLOTH_URL = '/src/assets/images/tex_cloth_banner_1798393744623.jpg';
+import { assetUrl } from './assetUrl';
+const COBBLE_URL = '/assets/world/floor-Diffuse.webp';
+const MASONRY_URL = '/assets/world/stone-Diffuse.webp';
+const ASH_URL = '/assets/world/ash.webp';
+const ARMOR_URL = '/assets/world/armor.webp';
+const GOTHIC_WALL_URL = '/assets/world/wall-Diffuse.webp';
+const BARK_URL = '/assets/world/forest.webp';
+const CLOTH_URL = '/assets/world/cloth.webp';
 
 export interface GameTextureSet {
   cobbleMap: THREE.Texture;
-  cobbleNormal: THREE.CanvasTexture;
-  cobbleRough: THREE.CanvasTexture;
+  cobbleNormal: THREE.Texture;
+  cobbleRough: THREE.Texture;
   masonryMap: THREE.Texture;
+  masonryNormal: THREE.Texture;
+  masonryARM: THREE.Texture;
   gothicWallMap: THREE.Texture;
-  gothicWallNormal: THREE.CanvasTexture;
+  gothicWallNormal: THREE.Texture;
   ashMap: THREE.Texture;
   armorMap: THREE.Texture;
   armorNormal: THREE.CanvasTexture;
@@ -23,7 +26,7 @@ export interface GameTextureSet {
   barkNormal: THREE.CanvasTexture;
   clothMap: THREE.Texture;
   stoneBump: THREE.CanvasTexture;
-  stoneRough: THREE.CanvasTexture;
+  stoneRough: THREE.Texture;
   contactShadow: THREE.CanvasTexture;
   softGlow: THREE.CanvasTexture;
   dispose: () => void;
@@ -189,9 +192,6 @@ export function createGameTextures(renderer: THREE.WebGLRenderer): GameTextureSe
     return tex;
   };
 
-  const cobbleNormal = makeDataTex(makeNeutralNormalCanvas(256), 10, 10);
-  const cobbleRough = makeDataTex(makeNoiseCanvas(256, 80, 175, true), 10, 10);
-  const gothicWallNormal = makeDataTex(makeNeutralNormalCanvas(256), 2, 2);
   const armorNormal = makeDataTex(makeNeutralNormalCanvas(256), 2, 2);
   const armorRough = makeDataTex(makeNoiseCanvas(256, 70, 110, false), 2, 2);
   const barkNormal = makeDataTex(makeNeutralNormalCanvas(256), 2, 4);
@@ -202,7 +202,7 @@ export function createGameTextures(renderer: THREE.WebGLRenderer): GameTextureSe
     ry: number,
     onLoaded?: (img: HTMLImageElement) => void
   ) => {
-    const tex = loader.load(url, (loaded) => {
+    const tex = loader.load(assetUrl(url), (loaded) => {
       if (onLoaded && loaded.image instanceof HTMLImageElement) {
         onLoaded(loaded.image);
       }
@@ -215,13 +215,18 @@ export function createGameTextures(renderer: THREE.WebGLRenderer): GameTextureSe
     return tex;
   };
 
-  const cobbleMap = loadColor(COBBLE_URL, 10, 10, (img) =>
-    populateMapsFromImage(img, cobbleNormal, 3.2, cobbleRough, 0.36, 0.9, true)
-  );
-  const masonryMap = loadColor(MASONRY_URL, 2, 2);
-  const gothicWallMap = loadColor(GOTHIC_WALL_URL, 2, 2, (img) =>
-    populateMapsFromImage(img, gothicWallNormal, 3.6)
-  );
+  function linear(url:string){
+    const t=loader.load(assetUrl('/assets/world/'+url+'.webp'));
+    t.wrapS=t.wrapT=THREE.RepeatWrapping;
+    t.anisotropy=maxAniso;
+    return t;
+  }
+  const cobbleMap=loadColor(COBBLE_URL,1,1);
+  const cobbleNormal=linear('floor-nor_gl'),cobbleRough=linear('floor-arm');
+  const masonryMap=loadColor(MASONRY_URL,1,1);
+  const masonryNormal=linear('stone-nor_gl'),masonryARM=linear('stone-arm');
+  const gothicWallMap=loadColor(GOTHIC_WALL_URL,1,1);
+  const gothicWallNormal=linear('wall-nor_gl');
   const ashMap = loadColor(ASH_URL, 14, 14);
   const armorMap = loadColor(ARMOR_URL, 2, 2, (img) =>
     populateMapsFromImage(img, armorNormal, 2.4, armorRough, 0.24, 0.62, true)
@@ -232,7 +237,7 @@ export function createGameTextures(renderer: THREE.WebGLRenderer): GameTextureSe
   const clothMap = loadColor(CLOTH_URL, 2, 3);
 
   const stoneBump = makeDataTex(makeNoiseCanvas(256, 130, 128, true), 6, 6);
-  const stoneRough = makeDataTex(makeNoiseCanvas(256, 90, 185, true), 6, 6);
+  const stoneRough = linear('wall-arm');
 
   const contactShadow = new THREE.CanvasTexture(
     makeRadialCanvas(128, 'rgba(0,0,0,0.72)', 'rgba(0,0,0,0)')
@@ -245,7 +250,7 @@ export function createGameTextures(renderer: THREE.WebGLRenderer): GameTextureSe
     cobbleMap,
     cobbleNormal,
     cobbleRough,
-    masonryMap,
+    masonryMap, masonryNormal, masonryARM,
     gothicWallMap,
     gothicWallNormal,
     ashMap,
@@ -263,7 +268,7 @@ export function createGameTextures(renderer: THREE.WebGLRenderer): GameTextureSe
       cobbleMap.dispose();
       cobbleNormal.dispose();
       cobbleRough.dispose();
-      masonryMap.dispose();
+      masonryMap.dispose(); masonryNormal.dispose(); masonryARM.dispose();
       gothicWallMap.dispose();
       gothicWallNormal.dispose();
       ashMap.dispose();

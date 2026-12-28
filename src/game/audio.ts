@@ -1,3 +1,4 @@
+import {assetUrl} from './assetUrl';
 import type { BiomeId } from './types';
 
 export type MusicMood = 'menu' | 'intro' | 'explore' | 'combat' | 'boss_p1' | 'boss_p2' | 'victory' | 'ending';
@@ -70,6 +71,8 @@ export class AshenAudioEngine {
   private stepIdx = 0;
 
   // Real MP3 voice playback element (routed safely via Web Audio or native volume)
+  private score?:HTMLAudioElement;
+  private scoreGain?:GainNode;
   private voiceEl: HTMLAudioElement | null = null;
   private isSpeaking = false;
 
@@ -127,6 +130,13 @@ export class AshenAudioEngine {
     this.noiseBuffer = buffer;
 
     this.applyVolumes();
+    const score=this.score=new Audio(assetUrl('/assets/audio/LastVigil.mp3'));
+    score.loop=true;
+    const level=this.scoreGain=ctx.createGain();
+    ctx.createMediaElementSource(score).connect(level).connect(this.musicGain);
+    level.gain.value=0;
+    this.blendScore();
+    void score.play().catch(()=>{this.score=undefined;});
     this.startOrchestralBed();
     this.startAmbienceLoop();
     this.restartScheduler();
@@ -179,7 +189,7 @@ export class AshenAudioEngine {
     if (!url || this.muted) {
       return;
     }
-    const audio = new Audio(url);
+    const audio = new Audio(assetUrl(url));
     audio.preload = 'auto';
     audio.volume = Math.max(0, Math.min(1, this.masterVol * this.voiceVol));
     this.voiceEl = audio;
@@ -229,9 +239,16 @@ export class AshenAudioEngine {
     this.restartScheduler();
   }
 
+  private blendScore(){
+    if(!this.scoreGain||!this.ctx)return;
+    const level=this.mood==='boss_p2'?.98:this.mood==='boss_p1'?.83:this.mood==='combat'?.74:this.mood==='explore'?.39:.59;
+    this.scoreGain.gain.setTargetAtTime(level,this.ctx.currentTime,.45);
+  }
+
   public setMood(mood: MusicMood): void {
     if (this.mood === mood) return;
     this.mood = mood;
+    this.blendScore();
     this.updateDroneHarmony();
     this.restartScheduler();
   }
@@ -306,7 +323,7 @@ export class AshenAudioEngine {
       this.mood === 'intro' ? 0.16 : 0.11;
 
     this.droneFilter.frequency.setTargetAtTime(cutoff, t, 0.7);
-    this.droneGain.gain.setTargetAtTime(vol, t, 0.6);
+    this.droneGain.gain.setTargetAtTime(this.score?vol*.21:vol, t, 0.6);
   }
 
   private startAmbienceLoop(): void {
@@ -375,6 +392,7 @@ export class AshenAudioEngine {
   }
 
   private playMusicBeat(): void {
+    if(this.score&&!this.score.paused)return;
     if (!this.ctx || !this.musicGain) return;
     const t = this.ctx.currentTime;
     const h = BIOME_HARMONY[this.currentBiome];
@@ -635,7 +653,7 @@ export class AshenAudioEngine {
     osc.stop(t + 0.62);
   }
 
-  public playTelegraph(): void {
+  public playTelegraph(pan=0,distance=0): void {
     if (!this.ctx || !this.sfxGain || this.muted) return;
     const t = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
@@ -643,10 +661,12 @@ export class AshenAudioEngine {
     osc.type = 'sine';
     osc.frequency.setValueAtTime(260, t);
     osc.frequency.exponentialRampToValueAtTime(520, t + 0.28);
-    g.gain.setValueAtTime(0.08, t);
+    g.gain.setValueAtTime(0.105/(1+.055*distance), t);
     g.gain.exponentialRampToValueAtTime(0.001, t + 0.3);
     osc.connect(g);
-    g.connect(this.sfxGain);
+    const panner=this.ctx.createStereoPanner();
+    panner.pan.value=Math.max(-1,Math.min(1,pan));
+    g.connect(panner).connect(this.sfxGain);
     osc.start(t);
     osc.stop(t + 0.32);
   }
@@ -713,6 +733,8 @@ export class AshenAudioEngine {
   }
 
   public dispose(): void {
+    this.score?.pause();
+    this.score=undefined;
     this.stopVoice();
     if (this.musicScheduler !== null) {
       window.clearInterval(this.musicScheduler);
