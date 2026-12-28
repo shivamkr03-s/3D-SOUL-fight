@@ -10,3 +10,5 @@ coverage/
 /public/assets/world/detail.bin
 /test-output/
 /Ashen-Realm-V5.html
+
+.npm-cache-local/

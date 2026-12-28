@@ -11,8 +11,48 @@ import {assetUrl} from './assetUrl';
 
 export type RealmArt=Record<string,GLTF>;
 
+// Each public GLB is independently redistributable CC0 scenery. Original
+// articulated characters in models.ts are used without the private cast.
+export const OPEN_SCENERY = ['fir','statue','door','stone','fern','cliff','tree','hammer'] as const;
+export function hasLicensedCast(art:RealmArt):boolean {
+  return ['hero','hunter','seer','warden','king','leviathan'].every(key=>Boolean(art[key]));
+}
+
+function prepareModel(model:GLTF,id:string):GLTF {
+  model.scene.traverse(o=>{
+    if(o instanceof T.Mesh){
+      o.receiveShadow=true;o.castShadow=true;
+      if(o instanceof T.SkinnedMesh)o.frustumCulled=false;
+      o.userData.libraryGeometry=true;
+      const m=o.material as T.MeshStandardMaterial;
+      if(m.map)m.map.anisotropy=4;
+      if(id==='fern'){m.transparent=false;m.alphaTest=.45;m.side=T.DoubleSide;}
+    }
+  });
+  return model;
+}
+
+export async function readOpenRealm(compatibility=false):Promise<RealmArt> {
+  const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+  const models=await Promise.all(OPEN_SCENERY.map(async id=>{
+    const url='/assets/world/open-models/'+id+'.glb';
+    const request=await fetch(assetUrl(url));
+    if(!request.ok)throw Error('Open model unavailable: '+id);
+    return [id,prepareModel(await loader.parseAsync(await request.arrayBuffer(),''),id)] as const;
+  }));
+  const art:RealmArt=Object.fromEntries(models);
+  if(compatibility)await applyLiteDetail(art,OPEN_SCENERY,'/assets/world/open-models/open-detail.bin');
+  return art;
+}
+
 // Packed, mesh-optimized game data. No external glTF resources or network dependencies.
 export async function readRealm(compatibility=false):Promise<RealmArt>{
+  // Public builds never request or require restricted assets. An owner with
+  // an authorized local private kit can explicitly select its existing archive.
+  const embedded=(globalThis as typeof globalThis & {realmFiles?:Record<string,string>}).realmFiles;
+  const privatePack=Boolean(embedded?.['/assets/world/citadel.realm']) ||
+    Boolean(import.meta.env?.VITE_ASHEN_PRIVATE_MODELS==='1');
+  if(!privatePack)return readOpenRealm(compatibility);
   const request=await fetch(assetUrl('/assets/world/citadel.realm'));
   if(!request.ok || !request.body) throw Error('World archive unavailable');
   const unpacked=request.body.pipeThrough(new DecompressionStream('gzip'));
@@ -24,25 +64,18 @@ export async function readRealm(compatibility=false):Promise<RealmArt>{
   await Promise.all(index.map(async ([id,size])=>{
     const part=data.slice(offset,offset+=size);
     const model=await loader.parseAsync(part,'');
-    model.scene.traverse(o=>{
-      if(o instanceof T.Mesh){
-        o.receiveShadow=true;
-        o.castShadow=true;
-        if(o instanceof T.SkinnedMesh)o.frustumCulled=false;
-        o.userData.libraryGeometry=true;
-        const m=o.material as T.MeshStandardMaterial;
-        if(m.map)m.map.anisotropy=4;
-        if(id==='fern'){m.transparent=false;m.alphaTest=.45;m.side=T.DoubleSide;}
-      }
-    });
-    art[id]=model;
+    art[id]=prepareModel(model,id);
   }));
-  if(compatibility){
-    const lod=await fetch(assetUrl('/assets/world/detail.bin'));
+  if(compatibility)await applyLiteDetail(art,index.map(([name])=>name),'/assets/world/detail.bin');
+  return art;
+}
+
+async function applyLiteDetail(art:RealmArt,names:readonly string[],url:string):Promise<void>{
+    const lod=await fetch(assetUrl(url));
     if(lod.ok&&lod.body){
       const values=new Uint32Array(await new Response(lod.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
       let pointer=0;
-      for(const [name] of index)art[name].scene.traverse(o=>{
+      for(const name of names)art[name].scene.traverse(o=>{
         if(!(o instanceof T.Mesh))return;
         const old=o.geometry as T.BufferGeometry;
         const count=values[pointer++],indices=values.subarray(pointer,pointer+=count);
@@ -66,8 +99,6 @@ export async function readRealm(compatibility=false):Promise<RealmArt>{
       });
     }
   }
-  return art;
-}
 
 export function disposeRealm(art:RealmArt){
   const resources=new Set<T.Texture|T.BufferGeometry|T.Material>();

@@ -27,7 +27,9 @@ Object.assign(globalThis,{
 });
 const assets='public/assets/world/';
 globalThis.realmFiles={};
-for(const name of ['citadel.realm','detail.bin']){
+const privatePack=fs.existsSync(assets+'citadel.realm');
+const modelFiles=privatePack?['citadel.realm','detail.bin']:fs.readdirSync(assets+'open-models').filter(n=>n.endsWith('.glb')||n==='open-detail.bin').map(n=>'open-models/'+n);
+for(const name of modelFiles){
   globalThis.realmFiles['/assets/world/'+name]=URL.createObjectURL(new Blob([fs.readFileSync(assets+name)]));
 }
 const maps=[];
@@ -42,6 +44,12 @@ const g=new AshenGameEngine({clientWidth:1280,clientHeight:720,appendChild:noop}
   createInitialSaveState(),{...DEFAULT_SETTINGS,muted:true},
   {onModeChange:noop,onArtReady:gate.resolve,onHudUpdate:noop,onOpenSanctuary:noop,onSaveChange:noop});
 assert.ok(await gate.promise);
+assert.equal(document.body.dataset.detail,privatePack?'ready':'public-models');
+if(!privatePack){
+  assert.ok(g.playerRig.body.visible);
+  assert.equal(g.cast.size,0);
+  assert.ok(g.world.group.children.some(node=>node.isInstancedMesh&&node.userData.libraryGeometry));
+}
 await Promise.all(maps);
 console.log('Decoded in',Math.round(performance.now()-start),'ms');
 const r=g.renderer;

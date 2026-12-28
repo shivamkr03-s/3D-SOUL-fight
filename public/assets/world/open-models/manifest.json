@@ -1,0 +1,78 @@
+{
+  "source": "Poly Haven; independently processed GLBs from the original project kit. No restricted character data.",
+  "license": "https://polyhaven.com/license",
+  "models": [
+    {
+      "id": "fir",
+      "asset": "fir_tree_01",
+      "source": "https://polyhaven.com/a/fir_tree_01",
+      "license": "CC0-1.0",
+      "file": "fir.glb",
+      "bytes": 322580,
+      "sha256": "f479301c1a9bb6dfb8d6c5a93928189a9f3273b1be61109b492c902922bf1c6c"
+    },
+    {
+      "id": "statue",
+      "asset": "gothic_statue",
+      "source": "https://polyhaven.com/a/gothic_statue",
+      "license": "CC0-1.0",
+      "file": "statue.glb",
+      "bytes": 541280,
+      "sha256": "6fb3b54cd10525178ab0e56e8e644e32fd7e0096e3ba45c6badd07cc925cfa5d"
+    },
+    {
+      "id": "door",
+      "asset": "large_castle_door",
+      "source": "https://polyhaven.com/a/large_castle_door",
+      "license": "CC0-1.0",
+      "file": "door.glb",
+      "bytes": 385140,
+      "sha256": "9736b6122e93cc60226e1ee7b2bb5f6e18892ab7fd393dbe717a6fdc1b8a9aea"
+    },
+    {
+      "id": "stone",
+      "asset": "rock_moss_set_01",
+      "source": "https://polyhaven.com/a/rock_moss_set_01",
+      "license": "CC0-1.0",
+      "file": "stone.glb",
+      "bytes": 115220,
+      "sha256": "5ee0869ace7d63706695002b02f8ccd7c63c5a5e12183c86e185a6bee022d669"
+    },
+    {
+      "id": "fern",
+      "asset": "fern_02",
+      "source": "https://polyhaven.com/a/fern_02",
+      "license": "CC0-1.0",
+      "file": "fern.glb",
+      "bytes": 67028,
+      "sha256": "2d435fbf01ca60281c97c3b92b889149bc2900a26ecbe0d70a2cdecd137628cb"
+    },
+    {
+      "id": "cliff",
+      "asset": "rock_face_02",
+      "source": "https://polyhaven.com/a/rock_face_02",
+      "license": "CC0-1.0",
+      "file": "cliff.glb",
+      "bytes": 367184,
+      "sha256": "9f1a778a85f2418af8b14e5f5291634ad937815aa209eadac1cc8f1b59916cca"
+    },
+    {
+      "id": "tree",
+      "asset": "dead_tree_trunk_02",
+      "source": "https://polyhaven.com/a/dead_tree_trunk_02",
+      "license": "CC0-1.0",
+      "file": "tree.glb",
+      "bytes": 395060,
+      "sha256": "94baef48c61a18fa1d3d88d5fe33629ec153ea81e1fee2a3703b51cb66d700f8"
+    },
+    {
+      "id": "hammer",
+      "asset": "ornate_war_hammer",
+      "source": "https://polyhaven.com/a/ornate_war_hammer",
+      "license": "CC0-1.0",
+      "file": "hammer.glb",
+      "bytes": 115988,
+      "sha256": "e95db0b974f2c28a99db1d287d9c479a9cf9705cf79acc546c248666e996e2b6"
+    }
+  ]
+}

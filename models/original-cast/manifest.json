@@ -1,0 +1,77 @@
+{
+  "note": "Editable public mesh snapshots. Animated live character geometry is created from the same original source; no restricted models.",
+  "models": [
+    {
+      "file": "fallen-knight.glb",
+      "bytes": 215508,
+      "triangles": 2812,
+      "source": "Original project mesh builder in src/game/models.ts; runtime animation in engine.ts."
+    },
+    {
+      "file": "enemy-knight.glb",
+      "bytes": 195028,
+      "triangles": 1756,
+      "source": "Original project mesh builder in src/game/models.ts; runtime animation in engine.ts."
+    },
+    {
+      "file": "enemy-vanguard.glb",
+      "bytes": 179172,
+      "triangles": 1412,
+      "source": "Original project mesh builder in src/game/models.ts; runtime animation in engine.ts."
+    },
+    {
+      "file": "enemy-archer.glb",
+      "bytes": 164436,
+      "triangles": 892,
+      "source": "Original project mesh builder in src/game/models.ts; runtime animation in engine.ts."
+    },
+    {
+      "file": "enemy-sorcerer.glb",
+      "bytes": 172080,
+      "triangles": 1220,
+      "source": "Original project mesh builder in src/game/models.ts; runtime animation in engine.ts."
+    },
+    {
+      "file": "boss-iron_colossus.glb",
+      "bytes": 188472,
+      "triangles": 1764,
+      "source": "Original project mesh builder in src/game/models.ts; runtime animation in engine.ts."
+    },
+    {
+      "file": "boss-hollow_forest_king.glb",
+      "bytes": 182484,
+      "triangles": 1660,
+      "source": "Original project mesh builder in src/game/models.ts; runtime animation in engine.ts."
+    },
+    {
+      "file": "boss-frozen_titan.glb",
+      "bytes": 190824,
+      "triangles": 1750,
+      "source": "Original project mesh builder in src/game/models.ts; runtime animation in engine.ts."
+    },
+    {
+      "file": "boss-abyssal_leviathan.glb",
+      "bytes": 187468,
+      "triangles": 1732,
+      "source": "Original project mesh builder in src/game/models.ts; runtime animation in engine.ts."
+    },
+    {
+      "file": "boss-last_sovereign.glb",
+      "bytes": 198948,
+      "triangles": 2436,
+      "source": "Original project mesh builder in src/game/models.ts; runtime animation in engine.ts."
+    },
+    {
+      "file": "lyra.glb",
+      "bytes": 92240,
+      "triangles": 874,
+      "source": "Original project mesh builder in src/game/models.ts; runtime animation in engine.ts."
+    },
+    {
+      "file": "blacksmith.glb",
+      "bytes": 267672,
+      "triangles": 480,
+      "source": "Original project mesh builder in src/game/models.ts; runtime animation in engine.ts."
+    }
+  ]
+}

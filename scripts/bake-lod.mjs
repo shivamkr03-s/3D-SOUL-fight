@@ -8,15 +8,17 @@ import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
 globalThis.self=globalThis;
 globalThis.createImageBitmap=async()=>({width:1,height:1});
 const path='public/assets/world/';
-const bytes=gunzipSync(fs.readFileSync(path+'citadel.realm'));
-let offset=4+bytes.readUInt32LE();
-const list=JSON.parse(bytes.toString('utf8',4,offset));
+const open=process.argv.includes('--open');
+const bytes=open?null:gunzipSync(fs.readFileSync(path+'citadel.realm'));
+let offset=bytes?4+bytes.readUInt32LE():0;
+const list=bytes?JSON.parse(bytes.toString('utf8',4,offset)) : ['fir','statue','door','stone','fern','cliff','tree','hammer'].map(name=>[name,0]);
 const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 await simplify.ready;
 const budgets={fir:490,hero:7900,hunter:2100,king:4700,leviathan:5100,warden:4700,seer:3100,statue:870,door:1150,stone:138,tree:290,cliff:105,hammer:540,fern:165};
 const chunks=[];
 for(const [name,length] of list){
-  const part=bytes.buffer.slice(bytes.byteOffset+offset,bytes.byteOffset+offset+length);
+  const model=open?fs.readFileSync(path+'open-models/'+name+'.glb'):bytes.subarray(offset,offset+length);
+  const part=model.buffer.slice(model.byteOffset,model.byteOffset+model.byteLength);
   offset+=length;
   const {scene}=await loader.parseAsync(part,'');
   const geometries=[];
@@ -43,4 +45,4 @@ for(const [name,length] of list){
   }
   console.log(name,faces,'=>',total);
 }
-fs.writeFileSync(path+'detail.bin',gzipSync(Buffer.concat(chunks)));
+fs.writeFileSync(path+(open?'open-models/open-detail.bin':'detail.bin'),gzipSync(Buffer.concat(chunks)));

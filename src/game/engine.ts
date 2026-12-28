@@ -1,5 +1,5 @@
 import {CpuRenderer} from './cpuRenderer';
-import {Character, readRealm, disposeRealm, releaseObject, type RealmArt} from './realmArt';
+import {Character, readRealm, disposeRealm, releaseObject, hasLicensedCast, type RealmArt} from './realmArt';
 import {dressRuins} from './scenery';
 import {HDRLoader} from 'three/addons/loaders/HDRLoader.js';
 import {assetUrl} from './assetUrl';
@@ -451,11 +451,13 @@ export class AshenGameEngine {
     readRealm(this.compatibility).then(art=>{
       if(this.disposed){disposeRealm(art);return;}
       this.art=art;
-      this.wanderer=new Character(art,this.playerRig.root,'player',this.textures,this.playerRig);
-      this.wanderer.equip(this.save.equippedWeaponId,this.save.equippedArmorId);
+      if(hasLicensedCast(art)){
+        this.wanderer=new Character(art,this.playerRig.root,'player',this.textures,this.playerRig);
+        this.wanderer.equip(this.save.equippedWeaponId,this.save.equippedArmorId);
+      }
       this.stageCharacters();
       this.callbacks.onArtReady?.(true);
-      document.body.dataset.detail='ready';
+      document.body.dataset.detail=hasLicensedCast(art)?'ready':'public-models';
     }).catch(error=>{
       console.warn('Using lightweight scene',error);
       this.callbacks.onArtReady?.(false);
@@ -472,11 +474,13 @@ export class AshenGameEngine {
     const spawn=(root:THREE.Group,role:string,rig?:ArticulatedRig)=>{
       this.cast.set(root,new Character(art,root,role,this.textures,rig));
     };
-    spawn(w.lyraMesh,'lyra');
-    spawn(w.blacksmithMesh,'smith');
-    for(const e of this.enemies)spawn(e.rig.root,e.archetype,e.rig);
-    const boss=this.boss;
-    if(boss)spawn(boss.rig.root,boss.def.id,boss.rig);
+    if(hasLicensedCast(art)){
+      spawn(w.lyraMesh,'lyra');
+      spawn(w.blacksmithMesh,'smith');
+      for(const e of this.enemies)spawn(e.rig.root,e.archetype,e.rig);
+      const boss=this.boss;
+      if(boss)spawn(boss.rig.root,boss.def.id,boss.rig);
+    }
     for(const o of w.group.children)if(o.name==='old_tree'||o.name==='old_rubble')o.visible=false;
     dressRuins(w,art,this.textures,this.compatibility);
     if(this.compatibility){
@@ -2226,7 +2230,7 @@ export class AshenGameEngine {
 
       if (e.state === 'dead') {
         e.deadTimer -= dt;
-        if(!this.art)e.rig.root.rotation.x = THREE.MathUtils.damp(e.rig.root.rotation.x, Math.PI * 0.48, 6, dt);
+        if(!this.cast.has(e.rig.root))e.rig.root.rotation.x = THREE.MathUtils.damp(e.rig.root.rotation.x, Math.PI * 0.48, 6, dt);
         e.rig.root.position.y = Math.max(-0.4, e.rig.root.position.y - dt * 0.6);
         e.rig.root.visible = e.deadTimer > 0;
         continue;
@@ -2373,7 +2377,7 @@ export class AshenGameEngine {
 
     if (b.state === 'dead') {
       b.deadTimer -= dt;
-      if(!this.art || this.world?.biome.id==="abyssal_coast")b.rig.root.rotation.x = THREE.MathUtils.damp(b.rig.root.rotation.x, Math.PI * 0.48, 3.5, dt);
+      if(!this.cast.has(b.rig.root) || this.world?.biome.id==="abyssal_coast")b.rig.root.rotation.x = THREE.MathUtils.damp(b.rig.root.rotation.x, Math.PI * 0.48, 3.5, dt);
       b.rig.root.position.y = Math.max(-1.0, b.rig.root.position.y - dt * 0.8);
       b.rig.root.visible = b.deadTimer > 0;
       return;

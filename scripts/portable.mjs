@@ -24,14 +24,14 @@ function saveAsset(path,source,type){
 let count=0;
 for(const name of fs.readdirSync('dist/assets',{recursive:true}).sort()){
   const url='/assets/'+name.replaceAll('\\','/');
-  if(!/^\/assets\/(audio|world)\/.+\.(mp3|webp|hdr|bin|realm)$/.test(url)||url.endsWith('sovereign.webp'))continue;
+  if(!/^\/assets\/(audio|world)\/.+\.(mp3|webp|hdr|bin|realm|glb)$/.test(url)||url.endsWith('sovereign.webp'))continue;
   const bytes=read(url);
   const encoded=bytes.toString('base64');
   assert.ok(Buffer.from(encoded,'base64').equals(bytes));
   standalone.push('saveAsset('+JSON.stringify(url)+',"'+encoded+'","'+mime(url)+'");\n');
   count++;
 }
-assert.ok(fs.existsSync('dist/assets/world/citadel.realm'));
+assert.ok(fs.existsSync('dist/assets/world/citadel.realm') || fs.existsSync('dist/assets/world/open-models/fir.glb'));
 standalone.push('</script>\n<script type="module">'+script+'</script>\n');
 const notices=read('/assets/world/notices.txt').toString().replaceAll('&','&amp;').replaceAll('<','&lt;');
 html=html.replace('</body>',()=>'<pre hidden>'+notices+'</pre>'+standalone.join('')+'</body>');

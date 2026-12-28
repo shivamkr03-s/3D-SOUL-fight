@@ -10,7 +10,7 @@ For development use Node 24 and run `npm ci` and `npm run dev`. Run `npm run lin
 
 ## Asset pipeline
 
-The local development branch excludes the private game archive. Keep the private build and its packed character data out of public source repositories. A source checkout without it runs the simpler character models. The private Site and the standalone edition include the full build. The private hosted project keeps the editable source next to the compiled game. The private development kit contains a ready-to-run game project. Run npm ci followed by npm run dev from its root.
+The public development branch excludes the private game archive. Keep the private build and its packed character data out of public source repositories. A default checkout runs the original articulated characters with the public CC0 scenery models. The private Site and the standalone edition include the full build. The private hosted project keeps the editable source next to the compiled game. The private development kit contains a ready-to-run game project. Run npm ci followed by npm run dev from its root.
 
 To rebuild the pack from licensed inputs, put the three Bento character folders, the Eightfold Archive Models folder and the Poly Haven files in the parent directory of this checkout. The exact paths and chosen variants are in `scripts/cook-realm.mjs`. Poly Haven glTF assets live under `ph/<asset_id>/<asset_id>.gltf` with their dependencies. The three surface sets use `ph/<asset_id>/<asset_id>_<channel>.jpg`. Use the 1K Bellapais Abbey Ruins HDR. Run `npm run cook` to compile the game archive and the matching lower-detail indices. Clear the private `licensed/production` cache when changing original assets. Run `node scripts/notices.mjs` after updating dependencies. Keep raw assets outside public repositories.
 
@@ -42,6 +42,12 @@ For a native Linux regression pass install the optional test dependency with `np
 - `M` — Mute / Unmute Audio
 - `Esc` / `P` — Pause
 
-## GitHub V5 source branch
+## Public V5 model edition
 
-This public source branch tracks the V5 development kit while preserving the original main branch. It intentionally omits `public/assets/world/citadel.realm` and `public/assets/world/detail.bin` (the licensed packed character archive and its detail data), raw third-party models, and private playtest captures. Use the original licensed inputs and the asset pipeline above to reproduce the full visual edition; the source-only build uses procedural fallback characters. Do not publish the restricted archives into this public repository.
+The default GitHub and Vercel build is self-contained and needs **no restricted third-party character archive**. It loads eight independently redistributable, mesh-optimized Poly Haven CC0 scenery GLBs from `public/assets/world/open-models/` (including the cathedral door, statue, rocks, tree, fir, fern and hammer). The original articulated characters, enemies and bosses in `src/game/models.ts` continue to run the existing movement and gameplay animations. The visual quality of these original characters is simpler than the separately licensed private cast.
+
+For development and re-use, `models/original-cast/` includes twelve editable GLB snapshots of the actual original in-game character meshes: Fallen Knight, four enemy types, all five bosses, Lyra and the blacksmith. Named groups expose their assembly. The GLBs are snapshots, not skinned animation clips; real-time animation is implemented by the game's original runtime. Regenerate them with `node --import tsx scripts/export-original-cast.mjs`. Rebuild the public scenery compatibility detail data using `node scripts/bake-lod.mjs --open`.
+
+Run `npm ci`, `npm test`, `npm run lint`, `npm run build` and `npm run portable`. The scene-check script can now exercise the public edition without private model files.
+
+The separately licensed private visual edition remains available to its authorized owner, unchanged. With licensed local input archives, use `VITE_ASHEN_PRIVATE_MODELS=1 npm run dev` (or the same flag for a private build). Do not commit or publish the restricted character archive, its detail data, third-party meshes or private playtest captures.

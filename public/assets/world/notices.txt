@@ -14,6 +14,16 @@ The character and environment pack is integrated in the playable build. The mode
 | Last Vigil | Original instrumental generated with OpenAI Sound for this game | Music bus with volume changes during encounters and dialogue |
 | UI libraries | React, React DOM, Three.js, Lucide, meshoptimizer, Cinzel, Source Serif 4 and JetBrains Mono | See the bundled licence notices, including the font licences. |
 
+## Public 3D model edition
+
+| Public model files | Origin / permission |
+| --- | --- |
+| `public/assets/world/open-models/{fir,statue,door,stone,fern,cliff,tree,hammer}.glb` | Independently processed [Poly Haven CC0 assets](https://polyhaven.com/license). Exact asset IDs, URLs, byte sizes and SHA-256 checksums are in the neighboring manifest.json. No licensed character material is included. |
+| `public/assets/world/open-models/open-detail.bin` | Rebuilt compatibility indices using only the eight CC0 GLBs. |
+| `models/original-cast/*.glb` | Exported from original project character builders and original procedural/project materials, with no external skeletal data, source meshes or animation clips. Their live equivalents run from the original source. |
+
+The restricted Bento/Eightfold assets listed above are **not part of the public repository**, and remain unavailable to the public build. The original project runtime and CC0 scenery provide a complete independent playable edition.
+
 ## Existing project assets and fallback systems
 
 | Asset | Location | Source / License |
